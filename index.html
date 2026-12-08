@@ -1,0 +1,1570 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baker Hughes — Rheology &amp; Chemistry Importer</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.5.25/dist/jspdf.plugin.autotable.js"></script>
+
+<style>
+  :root {
+    --bh-dark-green: #05322B;
+    --bh-green: #018374;
+    --bh-light-green: #02BC94;
+    --bh-black: #1B1B1F;
+    --bh-blue: #005AA9;
+    --bg: #F4F7F6;
+    --card-bg: #FFFFFF;
+    --border: #D7E3E0;
+    --text: #1B1B1F;
+    --muted: #5B6A66;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Arial, Helvetica, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 0 0 48px 0;
+  }
+  header {
+    background: var(--bh-dark-green);
+    color: #fff;
+    padding: 20px 28px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  header .wordmark {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+  header .subtitle {
+    font-size: 14px;
+    color: #BFE3DA;
+    border-left: 1px solid #ffffff55;
+    padding-left: 18px;
+  }
+  main {
+    max-width: 920px;
+    margin: 28px auto;
+    padding: 0 20px;
+  }
+  .card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  .card h2 {
+    margin: 0 0 14px 0;
+    font-size: 16px;
+    color: var(--bh-dark-green);
+    border-bottom: 2px solid var(--bh-green);
+    padding-bottom: 8px;
+  }
+  label {
+    display: block;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--bh-dark-green);
+    margin-bottom: 6px;
+  }
+  input[type="text"] {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font-size: 14px;
+    color: var(--bh-blue);
+    font-weight: 600;
+  }
+  .row {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .row > div { flex: 1; min-width: 180px; }
+
+  #dropzone, #existingDropzone {
+    border: 2px dashed var(--bh-green);
+    border-radius: 8px;
+    padding: 28px;
+    text-align: center;
+    color: var(--muted);
+    cursor: pointer;
+    background: #F2FAF8;
+    transition: background 0.15s;
+  }
+  #dropzone.drag, #existingDropzone.drag { background: #DFF3EE; }
+  #dropzone strong, #existingDropzone strong { color: var(--bh-dark-green); }
+  #fileInput, #existingInput { display: none; }
+
+  #fileList, #existingFileList { margin-top: 14px; font-size: 13px; }
+  #fileList .f, #existingFileList .f {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 10px; border-radius: 5px; background: #F7FAF9; margin-bottom: 6px;
+    border: 1px solid var(--border);
+  }
+  #fileList .f button, #existingFileList .f button {
+    border: none; background: none; color: #B3261E; font-weight: 700; cursor: pointer; font-size: 13px;
+  }
+
+  button.primary {
+    background: var(--bh-dark-green);
+    color: #fff;
+    border: none;
+    padding: 12px 22px;
+    font-size: 14px;
+    font-weight: 700;
+    border-radius: 6px;
+    cursor: pointer;
+    letter-spacing: 0.3px;
+  }
+  button.primary:disabled { background: #9db5b0; cursor: not-allowed; }
+  button.primary:hover:not(:disabled) { background: var(--bh-green); }
+
+  #log {
+    margin-top: 16px;
+    font-size: 13px;
+    color: var(--muted);
+    white-space: pre-wrap;
+    line-height: 1.5;
+  }
+  #log .ok { color: var(--bh-green); font-weight: 700; }
+  #log .err { color: #B3261E; font-weight: 700; }
+  #log .warn { color: #946200; font-weight: 700; }
+
+  #downloadWrap { display: none; margin-top: 18px; }
+  #downloadWrap a, #pdfDownloadWrap a {
+    display: inline-block;
+    background: var(--bh-green);
+    color: #fff;
+    padding: 12px 22px;
+    border-radius: 6px;
+    text-decoration: none;
+    font-weight: 700;
+  }
+  #downloadWrap a:hover, #pdfDownloadWrap a:hover { background: var(--bh-light-green); }
+  #downloadWrap .fname, #pdfDownloadWrap .fname { display:block; margin-top:8px; font-size:12px; color: var(--muted); }
+  button.primary#pdfBtn:hover:not(:disabled) { background: var(--bh-light-green) !important; }
+
+  table.preview {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 12px;
+    margin-top: 10px;
+  }
+  table.preview th, table.preview td {
+    border: 1px solid var(--border);
+    padding: 5px 7px;
+    text-align: center;
+  }
+  table.preview th {
+    background: var(--bh-dark-green);
+    color: #fff;
+  }
+  table.preview tr:nth-child(even) td { background: #F2F8F7; }
+
+  footer {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 0 20px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  #manualWrap { overflow-x: auto; }
+  table.manual { border-collapse: collapse; font-size: 11px; white-space: nowrap; }
+  table.manual th {
+    background: var(--bh-dark-green);
+    color: #fff;
+    padding: 6px 5px;
+    font-size: 10px;
+    text-align: center;
+    border: 1px solid var(--border);
+  }
+  table.manual td {
+    border: 1px solid var(--border);
+    padding: 3px;
+  }
+  table.manual td input {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 5px 4px;
+    font-size: 12px;
+    color: var(--bh-blue);
+    font-weight: 600;
+  }
+  table.manual input[type="date"] { width: 125px; }
+  table.manual input[type="time"] { width: 78px; }
+  table.manual td.num input { width: 62px; text-align: center; }
+  table.manual td.rem input { width: 160px; color: var(--text); font-weight: 400; }
+  table.manual td.rm { text-align: center; }
+  table.manual td.rm button {
+    border: none; background: none; color: #B3261E; font-weight: 700; cursor: pointer; font-size: 13px;
+  }
+  button.secondary {
+    background: #fff;
+    color: var(--bh-dark-green);
+    border: 1.5px solid var(--bh-green);
+    padding: 9px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    border-radius: 6px;
+    cursor: pointer;
+    margin-top: 10px;
+  }
+  button.secondary:hover { background: #F2FAF8; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wordmark">BAKER HUGHES</div>
+  <div class="subtitle">Rheology &amp; Chemistry Importer — WBM Milling Fluid</div>
+</header>
+
+<main>
+  <div class="card">
+    <h2>1 &middot; Existing log <span style="font-weight:400; color:var(--muted); font-size:12px;">(optional — attach the workbook you already have to keep adding to it)</span></h2>
+    <div id="existingDropzone">
+      <strong>Click to choose</strong> or drag-and-drop the Rheology/Chemistry workbook this tool previously built.
+      <br>Its rows will be kept and merged with whatever new reports you add below — nothing is overwritten.
+    </div>
+    <input type="file" id="existingInput" accept=".xlsx">
+    <div id="existingFileList"></div>
+  </div>
+
+  <div class="card">
+    <h2>2 &middot; Well details</h2>
+    <div class="row">
+      <div>
+        <label for="wellOverride">Well (leave blank to auto-detect)</label>
+        <input type="text" id="wellOverride" placeholder="e.g. SHDN-33">
+      </div>
+      <div>
+        <label for="rigName">Rig name (leave blank to auto-detect)</label>
+        <input type="text" id="rigName" placeholder="e.g. T-570">
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3 &middot; New daily mud report(s)</h2>
+    <div id="dropzone">
+      <strong>Click to choose</strong> or drag-and-drop one or more Aramco Daily Mud Report (.xlsx) files here.
+      <br>Only give it reports you haven't imported yet — already-logged samples (same well, date and time) are skipped automatically.
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx" multiple>
+    <div id="fileList"></div>
+  </div>
+
+  <div class="card">
+    <h2>4 &middot; Manual entry <span style="font-weight:400; color:var(--muted); font-size:12px;">(optional — add readings by hand, e.g. for samples not in a daily report file)</span></h2>
+    <div id="manualWrap">
+      <table class="manual" id="manualTable">
+        <thead>
+          <tr>
+            <th>Date</th><th>Time</th><th>MW<br>(pcf)</th><th>600</th><th>300</th><th>200</th><th>100</th><th>6</th><th>3</th>
+            <th>Funnel<br>Visc.</th><th>Gel<br>10-s</th><th>Gel<br>10-m</th><th>Chlorides<br>(mg/L)</th><th>Calcium<br>(mg/L)</th><th>pH</th><th>Remarks</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="manualTbody"></tbody>
+      </table>
+    </div>
+    <button type="button" class="secondary" id="addManualRowBtn">+ Add sample row</button>
+  </div>
+
+  <div class="card">
+    <h2>5 &middot; Build the log</h2>
+    <button class="primary" id="buildBtn" disabled>Build Rheology &amp; Chemistry Workbook</button>
+    <div id="log"></div>
+    <div id="downloadWrap">
+      <a id="downloadLink" href="#">Download Workbook (.xlsx)</a>
+      <button type="button" class="secondary" id="saveAsBtn" style="margin-top:0; margin-left:8px; vertical-align:top;">Save As…</button>
+      <span class="fname" id="downloadName"></span>
+
+      <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+        <a id="unlockedDownloadLink" href="#">Download Unlocked Version (.xlsx)</a>
+        <button type="button" class="secondary" id="unlockedSaveAsBtn" style="margin-top:0; margin-left:8px; vertical-align:top;">Save As…</button>
+        <span class="fname" id="unlockedDownloadName"></span>
+        <div style="font-size:11px; color:var(--muted); margin-top:6px;">
+          Same workbook with no sheet protection — every cell (including headers, labels and formulas) stays editable. Use the locked version above for routine logging.
+        </div>
+      </div>
+    </div>
+    <div id="pdfWrap" style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+      <button class="primary" id="pdfBtn" style="background: var(--bh-blue);">Export Charts as PDF Report</button>
+      <div id="pdfDownloadWrap" style="display:none; margin-top:12px;">
+        <a id="pdfDownloadLink" href="#">Download PDF Report</a>
+        <button type="button" class="secondary" id="pdfSaveAsBtn" style="margin-top:0; margin-left:8px; vertical-align:top;">Save As…</button>
+        <span class="fname" id="pdfDownloadName"></span>
+      </div>
+    </div>
+    <div id="previewWrap"></div>
+  </div>
+</main>
+
+<footer>
+  <div style="font-weight:700; color:var(--bh-dark-green); font-size:14px; margin-bottom:4px;">
+    Mohamed Selim &nbsp;&middot;&nbsp; mohamed.selim2@bakerhughes.com
+  </div>
+  Runs entirely in your browser — no files are uploaded anywhere. Requires an internet connection the first time
+  it loads (to fetch the reader/writer libraries), but the import itself happens locally on your machine.
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------------------------------------------------------------------
+  // Baker Hughes brand palette
+  // ---------------------------------------------------------------------
+  const BH_DARK_GREEN  = "FF05322B";
+  const BH_GREEN       = "FF018374";
+  const BH_LIGHT_GREEN = "FF02BC94";
+  const BH_BLACK       = "FF1B1B1F";
+  const BH_BLUE        = "FF005AA9";
+  const WHITE          = "FFFFFFFF";
+  const LIGHT_FILL     = "FFE8F3F0";
+  const INPUT_BLUE     = "FF0000FF";
+  const BANDFILL_FF2   = "FFF2F2F2";
+
+  const MUD_ENGINEER_NAME = "Mohamed Selim";
+  const MUD_ENGINEER_EMAIL = "mohamed.selim2@bakerhughes.com";
+
+  // ---------------------------------------------------------------------
+  // Aramco "Mud Form" row map (1-based row numbers in the "Mud Samples" sheet)
+  // ---------------------------------------------------------------------
+  const ROW = {
+    MUD_TYPE: 2, TIME: 3, MW: 12, FUNNEL_VISC: 15, R600: 17, R300: 18, R200: 19, R100: 20, R6: 21, R3: 22,
+    GEL10S: 26, GEL10M: 27, CALCIUM: 44, CHLORIDES: 47, PH: 49
+  };
+  const SAMPLE_COLS = { "Sample 1": 3, "Sample 2": 5, "Sample 3": 7 };
+  const MONTHS = { Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11 };
+
+  // ---------------------------------------------------------------------
+  // DOM refs
+  // ---------------------------------------------------------------------
+  const dropzone = document.getElementById("dropzone");
+  const fileInput = document.getElementById("fileInput");
+  const fileListEl = document.getElementById("fileList");
+  const buildBtn = document.getElementById("buildBtn");
+  const logEl = document.getElementById("log");
+  const downloadWrap = document.getElementById("downloadWrap");
+  const downloadLink = document.getElementById("downloadLink");
+  const downloadName = document.getElementById("downloadName");
+  const previewWrap = document.getElementById("previewWrap");
+  const wellOverrideEl = document.getElementById("wellOverride");
+  const rigNameEl = document.getElementById("rigName");
+  const existingDropzone = document.getElementById("existingDropzone");
+  const existingInput = document.getElementById("existingInput");
+  const existingFileListEl = document.getElementById("existingFileList");
+  const pdfWrap = document.getElementById("pdfWrap");
+  const pdfBtn = document.getElementById("pdfBtn");
+  const pdfDownloadWrap = document.getElementById("pdfDownloadWrap");
+  const pdfDownloadLink = document.getElementById("pdfDownloadLink");
+  const pdfDownloadName = document.getElementById("pdfDownloadName");
+  const manualTbody = document.getElementById("manualTbody");
+  const addManualRowBtn = document.getElementById("addManualRowBtn");
+  const saveAsBtn = document.getElementById("saveAsBtn");
+  const pdfSaveAsBtn = document.getElementById("pdfSaveAsBtn");
+  const unlockedDownloadLink = document.getElementById("unlockedDownloadLink");
+  const unlockedDownloadName = document.getElementById("unlockedDownloadName");
+  const unlockedSaveAsBtn = document.getElementById("unlockedSaveAsBtn");
+
+  let selectedFiles = [];
+  let existingFile = null;
+  let lastBuild = null; // { well, rig, rows } from the most recent successful workbook build
+  let lastXlsxBlob = null, lastXlsxName = "";
+  let lastXlsxUnlockedBlob = null, lastXlsxUnlockedName = "";
+  let lastPdfBlob = null, lastPdfName = "";
+
+  // Lets the person pick the exact folder and file name to save into, instead of
+  // always landing in the browser's default Downloads folder. Only Chromium-based
+  // browsers (Chrome, Edge) support this File System Access API; everywhere else
+  // (Firefox, Safari) this falls back to the ordinary download link.
+  async function saveBlobAs(blob, suggestedName, mimeType, extensions, fallbackLink) {
+    if (window.showSaveFilePicker) {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName,
+          types: [{ description: "File", accept: { [mimeType]: extensions } }],
+        });
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return; // user cancelled the dialog — not an error
+        console.error(err);
+        log("Save As dialog failed (" + err.message + ") — used the regular download instead.", "warn");
+      }
+    }
+    fallbackLink.click();
+  }
+
+  saveAsBtn.addEventListener("click", () => {
+    if (!lastXlsxBlob) return;
+    saveBlobAs(lastXlsxBlob, lastXlsxName, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", [".xlsx"], downloadLink);
+  });
+  unlockedSaveAsBtn.addEventListener("click", () => {
+    if (!lastXlsxUnlockedBlob) return;
+    saveBlobAs(lastXlsxUnlockedBlob, lastXlsxUnlockedName, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", [".xlsx"], unlockedDownloadLink);
+  });
+  pdfSaveAsBtn.addEventListener("click", () => {
+    if (!lastPdfBlob) return;
+    saveBlobAs(lastPdfBlob, lastPdfName, "application/pdf", [".pdf"], pdfDownloadLink);
+  });
+
+  function log(msg, cls) {
+    const span = document.createElement("div");
+    if (cls) span.className = cls;
+    span.textContent = msg;
+    logEl.appendChild(span);
+  }
+  function clearLog() { logEl.innerHTML = ""; }
+
+  // ---------------------------------------------------------------------
+  // File picking
+  // ---------------------------------------------------------------------
+  dropzone.addEventListener("click", () => fileInput.click());
+  dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("drag"); });
+  dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag"));
+  dropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropzone.classList.remove("drag");
+    addFiles(Array.from(e.dataTransfer.files));
+  });
+  fileInput.addEventListener("change", (e) => {
+    addFiles(Array.from(e.target.files));
+    fileInput.value = "";
+  });
+
+  function addFiles(files) {
+    for (const f of files) {
+      if (!/\.xlsx$/i.test(f.name)) continue;
+      if (!selectedFiles.some((x) => x.name === f.name && x.size === f.size)) {
+        selectedFiles.push(f);
+      }
+    }
+    renderFileList();
+  }
+
+  function renderFileList() {
+    fileListEl.innerHTML = "";
+    selectedFiles.forEach((f, idx) => {
+      const row = document.createElement("div");
+      row.className = "f";
+      const label = document.createElement("span");
+      label.textContent = f.name;
+      const btn = document.createElement("button");
+      btn.textContent = "Remove";
+      btn.addEventListener("click", () => {
+        selectedFiles.splice(idx, 1);
+        renderFileList();
+      });
+      row.appendChild(label);
+      row.appendChild(btn);
+      fileListEl.appendChild(row);
+    });
+    updateBuildEnabled();
+  }
+
+  function updateBuildEnabled() {
+    buildBtn.disabled = selectedFiles.length === 0 && !existingFile && !hasAnyManualData();
+  }
+
+  // ---------------------------------------------------------------------
+  // Existing-log file picking (single file)
+  // ---------------------------------------------------------------------
+  existingDropzone.addEventListener("click", () => existingInput.click());
+  existingDropzone.addEventListener("dragover", (e) => { e.preventDefault(); existingDropzone.classList.add("drag"); });
+  existingDropzone.addEventListener("dragleave", () => existingDropzone.classList.remove("drag"));
+  existingDropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    existingDropzone.classList.remove("drag");
+    const f = e.dataTransfer.files[0];
+    if (f && /\.xlsx$/i.test(f.name)) setExistingFile(f);
+  });
+  existingInput.addEventListener("change", (e) => {
+    const f = e.target.files[0];
+    if (f) setExistingFile(f);
+    existingInput.value = "";
+  });
+
+  function setExistingFile(f) {
+    existingFile = f;
+    renderExistingFileList();
+  }
+
+  function renderExistingFileList() {
+    existingFileListEl.innerHTML = "";
+    if (existingFile) {
+      const row = document.createElement("div");
+      row.className = "f";
+      const label = document.createElement("span");
+      label.textContent = existingFile.name;
+      const btn = document.createElement("button");
+      btn.textContent = "Remove";
+      btn.addEventListener("click", () => { existingFile = null; renderExistingFileList(); });
+      row.appendChild(label);
+      row.appendChild(btn);
+      existingFileListEl.appendChild(row);
+    }
+    updateBuildEnabled();
+  }
+
+  // ---------------------------------------------------------------------
+  // Manual entry rows (hand-typed samples, merged in alongside imported ones)
+  // ---------------------------------------------------------------------
+  const MANUAL_NUM_FIELDS = ["mw","r600","r300","r200","r100","r6","r3","fv","gel10s","gel10m","chlorides","calcium","ph"];
+
+  function addManualRow() {
+    const tr = document.createElement("tr");
+    const dateTd = document.createElement("td");
+    const dateInput = document.createElement("input");
+    dateInput.type = "date";
+    dateInput.dataset.field = "date";
+    dateTd.appendChild(dateInput);
+    tr.appendChild(dateTd);
+
+    const timeTd = document.createElement("td");
+    const timeInput = document.createElement("input");
+    timeInput.type = "time";
+    timeInput.dataset.field = "time";
+    timeTd.appendChild(timeInput);
+    tr.appendChild(timeTd);
+
+    MANUAL_NUM_FIELDS.forEach((f) => {
+      const td = document.createElement("td");
+      td.className = "num";
+      const inp = document.createElement("input");
+      inp.type = "number";
+      inp.step = "any";
+      inp.dataset.field = f;
+      td.appendChild(inp);
+      tr.appendChild(td);
+    });
+
+    const remTd = document.createElement("td");
+    remTd.className = "rem";
+    const remInput = document.createElement("input");
+    remInput.type = "text";
+    remInput.dataset.field = "remarks";
+    remInput.placeholder = "optional";
+    remTd.appendChild(remInput);
+    tr.appendChild(remTd);
+
+    const rmTd = document.createElement("td");
+    rmTd.className = "rm";
+    const rmBtn = document.createElement("button");
+    rmBtn.type = "button";
+    rmBtn.textContent = "✕";
+    rmBtn.title = "Remove row";
+    rmBtn.addEventListener("click", () => { tr.remove(); updateBuildEnabled(); });
+    rmTd.appendChild(rmBtn);
+    tr.appendChild(rmTd);
+
+    manualTbody.appendChild(tr);
+    return tr;
+  }
+
+  addManualRowBtn.addEventListener("click", () => addManualRow());
+  manualTbody.addEventListener("input", () => updateBuildEnabled());
+  addManualRow(); // start with one blank row for convenience
+
+  // Reads the manual-entry table and turns non-blank rows into the same row
+  // shape used for imported/existing samples. Fully blank rows are ignored;
+  // a row with Date/Time missing but other fields filled is reported invalid.
+  function gatherManualRows() {
+    const rows = [];
+    let invalidCount = 0;
+    manualTbody.querySelectorAll("tr").forEach((tr) => {
+      const get = (f) => tr.querySelector(`[data-field="${f}"]`);
+      const dateStr = get("date").value;
+      const timeStr = get("time").value;
+      const vals = {};
+      MANUAL_NUM_FIELDS.forEach((f) => {
+        const raw = get(f).value;
+        vals[f] = raw === "" ? null : parseFloat(raw);
+      });
+      const remarks = get("remarks").value.trim();
+      const allNumBlank = MANUAL_NUM_FIELDS.every((f) => vals[f] == null);
+      if (!dateStr && !timeStr && allNumBlank && !remarks) return; // fully blank row, ignore silently
+      if (!dateStr || !timeStr) { invalidCount++; return; }
+      const [y, mo, da] = dateStr.split("-").map((x) => parseInt(x, 10));
+      rows.push({
+        dateObj: new Date(Date.UTC(y, mo - 1, da)),
+        dateISO: dateStr,
+        time: timeStr,
+        mw: vals.mw, r600: vals.r600, r300: vals.r300, r200: vals.r200, r100: vals.r100, r6: vals.r6, r3: vals.r3,
+        fv: vals.fv, gel10s: vals.gel10s, gel10m: vals.gel10m,
+        chlorides: vals.chlorides, calcium: vals.calcium, ph: vals.ph,
+        remarks: remarks || "Manual entry",
+      });
+    });
+    return { rows, invalidCount };
+  }
+
+  function hasAnyManualData() {
+    let any = false;
+    manualTbody.querySelectorAll("tr").forEach((tr) => {
+      tr.querySelectorAll("input").forEach((inp) => { if (inp.value !== "") any = true; });
+    });
+    return any;
+  }
+
+  // ---------------------------------------------------------------------
+  // Parsing a daily report workbook
+  // ---------------------------------------------------------------------
+  function parseWellAndDate(filename) {
+    let well = null, date = null;
+    let m = filename.match(/([A-Z]{2,6}-\d{1,3}[A-Z]?)/);
+    if (m) well = m[1];
+    m = filename.match(/([A-Za-z]{3}-\d{2}-\d{4})/);
+    if (m) {
+      const parts = m[1].split("-");
+      const mon = MONTHS[parts[0]];
+      if (mon !== undefined) date = new Date(Date.UTC(parseInt(parts[2], 10), mon, parseInt(parts[1], 10)));
+    }
+    return { well, date };
+  }
+
+  function cellAt(arr, row, col) {
+    const r = arr[row - 1];
+    if (!r) return null;
+    const v = r[col - 1];
+    return v === undefined ? null : v;
+  }
+
+  async function parseDailyReport(file) {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: "array" });
+    if (!wb.Sheets["Mud Samples"]) {
+      throw new Error(`"${file.name}" has no "Mud Samples" sheet — is this an Aramco Daily Mud Report file?`);
+    }
+    const ms = wb.Sheets["Mud Samples"];
+    const arr = XLSX.utils.sheet_to_json(ms, { header: 1, raw: true, defval: null });
+    const { well, date } = parseWellAndDate(file.name);
+
+    const samples = [];
+    for (const label of Object.keys(SAMPLE_COLS)) {
+      const col = SAMPLE_COLS[label];
+      const timeVal = cellAt(arr, ROW.TIME, col);
+      const r600 = cellAt(arr, ROW.R600, col);
+      if (timeVal === null || timeVal === "" || r600 === null || r600 === 0) continue;
+      samples.push({
+        label,
+        timeRaw: String(timeVal).padStart(4, "0"),
+        mudType: cellAt(arr, ROW.MUD_TYPE, col),
+        mw: cellAt(arr, ROW.MW, col),
+        fv: cellAt(arr, ROW.FUNNEL_VISC, col),
+        r600: cellAt(arr, ROW.R600, col),
+        r300: cellAt(arr, ROW.R300, col),
+        r200: cellAt(arr, ROW.R200, col),
+        r100: cellAt(arr, ROW.R100, col),
+        r6: cellAt(arr, ROW.R6, col),
+        r3: cellAt(arr, ROW.R3, col),
+        gel10s: cellAt(arr, ROW.GEL10S, col),
+        gel10m: cellAt(arr, ROW.GEL10M, col),
+        chlorides: cellAt(arr, ROW.CHLORIDES, col),
+        calcium: cellAt(arr, ROW.CALCIUM, col),
+        ph: cellAt(arr, ROW.PH, col),
+      });
+    }
+    return { fname: file.name, well, date, samples };
+  }
+
+  // ---------------------------------------------------------------------
+  // Parsing a previously-built Rheology/Chemistry workbook (to append to)
+  // ---------------------------------------------------------------------
+  async function parseExistingLog(file) {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: "array", cellDates: true });
+    if (!wb.Sheets["Rheology Log"] || !wb.Sheets["Chemistry Log"]) {
+      throw new Error(`"${file.name}" doesn't look like a workbook this tool built (missing "Rheology Log" / "Chemistry Log" sheets).`);
+    }
+    const rheo = XLSX.utils.sheet_to_json(wb.Sheets["Rheology Log"], { header: 1, raw: true, defval: null });
+    const chem = XLSX.utils.sheet_to_json(wb.Sheets["Chemistry Log"], { header: 1, raw: true, defval: null });
+
+    const well = cellAt(rheo, 3, 3);
+    const rig = cellAt(rheo, 3, 7);
+
+    const HEADER_ROW = 7;
+    const rows = [];
+    let r = HEADER_ROW + 1;
+    while (true) {
+      const testNo = cellAt(rheo, r, 1);
+      if (testNo === null || testNo === "") break;
+
+      // Prefer the hidden "_key" column (exact text, immune to Excel-date round-trip drift).
+      // Fall back to the visible Date/Time cells for logs built before that column existed.
+      const keyRaw = cellAt(rheo, r, 17);
+      let dateISO = null, time = null;
+      if (typeof keyRaw === "string" && keyRaw.includes("|")) {
+        [dateISO, time] = keyRaw.split("|");
+        if (!dateISO) dateISO = null;
+        if (!time) time = null;
+      } else {
+        const dateVal = cellAt(rheo, r, 2);
+        if (dateVal instanceof Date) dateISO = dateVal.toISOString().slice(0, 10);
+        time = cellAt(rheo, r, 3);
+      }
+      let dateObj = null;
+      if (dateISO) {
+        const [y, mo, da] = dateISO.split("-").map((x) => parseInt(x, 10));
+        if (y && mo && da) dateObj = new Date(Date.UTC(y, mo - 1, da));
+      }
+
+      rows.push({
+        dateObj, dateISO, time,
+        mw: cellAt(rheo, r, 4),
+        r600: cellAt(rheo, r, 5), r300: cellAt(rheo, r, 6), r200: cellAt(rheo, r, 7),
+        r100: cellAt(rheo, r, 8), r6: cellAt(rheo, r, 9), r3: cellAt(rheo, r, 10),
+        fv: cellAt(rheo, r, 13),
+        gel10s: cellAt(rheo, r, 14), gel10m: cellAt(rheo, r, 15),
+        remarks: cellAt(rheo, r, 16),
+        chlorides: cellAt(chem, r, 4), calcium: cellAt(chem, r, 5), ph: cellAt(chem, r, 6),
+      });
+      r++;
+    }
+    return { well, rig, rows };
+  }
+
+  // A tight auto-scaled y-axis makes a near-constant pH series look like a flat,
+  // uninformative line. Pad a reasonable margin around the data (clamped to the
+  // valid 0-14 pH scale, with a minimum 4-unit span) so the trend reads clearly.
+  function phAxisRange(values) {
+    const nums = values.filter((v) => v != null && !Number.isNaN(v));
+    if (!nums.length) return { min: 0, max: 14 };
+    const dMin = Math.min(...nums), dMax = Math.max(...nums);
+    let min = Math.max(0, Math.floor(dMin) - 2);
+    let max = Math.min(14, Math.ceil(dMax) + 2);
+    if (max - min < 4) {
+      const mid = (min + max) / 2;
+      min = Math.max(0, mid - 2);
+      max = Math.min(14, mid + 2);
+    }
+    return { min, max };
+  }
+
+  // Generic "zoomed-in" y-axis range: Chart.js's default auto-scaling rounds out
+  // to a wide "nice" range (e.g. a near-constant 34,000 mg/L chlorides reading can
+  // get padded out to 32,000-36,000), which makes real sample-to-sample movement
+  // look like a flat, uninformative line. This instead pads tightly around the
+  // actual data min/max so small changes are visible.
+  function zoomedAxisRange(values, opts) {
+    opts = opts || {};
+    const nums = values.filter((v) => v != null && !Number.isNaN(v));
+    if (!nums.length) return {};
+    const dMin = Math.min(...nums), dMax = Math.max(...nums);
+    const span = dMax - dMin;
+    const padFrac = opts.padFrac != null ? opts.padFrac : 0.1;
+    const minPad = opts.minPad != null ? opts.minPad : 0;
+    let pad = Math.max(span * padFrac, minPad);
+    let min = dMin - pad, max = dMax + pad;
+    if (opts.clampMin != null) min = Math.max(opts.clampMin, min);
+    if (opts.clampMax != null) max = Math.min(opts.clampMax, max);
+    return { min, max };
+  }
+  function chloridesAxisRange(values) {
+    return zoomedAxisRange(values, { padFrac: 0.08, minPad: 150, clampMin: 0 });
+  }
+  function calciumAxisRange(values) {
+    return zoomedAxisRange(values, { padFrac: 0.08, minPad: 15, clampMin: 0 });
+  }
+
+  function timeStrToHHMM(raw) {
+    raw = raw.padStart(4, "0");
+    return raw.slice(0, 2) + ":" + raw.slice(2);
+  }
+  function dateToISO(d) {
+    if (!d) return null;
+    return d.toISOString().slice(0, 10);
+  }
+
+  // ---------------------------------------------------------------------
+  // Chart rendering (Chart.js -> canvas -> PNG data URL)
+  // ---------------------------------------------------------------------
+  function renderLineChartPNG(opts) {
+    // opts: { labels, datasets:[{label,data,color}], yTitle, title, width, height }
+    return new Promise((resolve) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = opts.width || 900;
+      canvas.height = opts.height || 420;
+      const ctx = canvas.getContext("2d");
+      const chart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: opts.labels,
+          datasets: opts.datasets.map((d) => ({
+            label: d.label,
+            data: d.data,
+            borderColor: d.color,
+            backgroundColor: d.color,
+            pointBackgroundColor: d.color,
+            pointRadius: 3,
+            borderWidth: 2,
+            tension: 0,
+            spanGaps: true,
+          })),
+        },
+        options: {
+          responsive: false,
+          animation: false,
+          plugins: {
+            title: { display: true, text: opts.title, color: "#05322B", font: { size: 16, weight: "bold" } },
+            legend: { position: "bottom", labels: { color: "#1B1B1F" } },
+          },
+          scales: {
+            x: { title: { display: true, text: "Test No.", color: "#1B1B1F" }, ticks: { color: "#1B1B1F" }, grid: { color: "#E0E8E6" } },
+            y: {
+              title: { display: true, text: opts.yTitle, color: "#1B1B1F" }, ticks: { color: "#1B1B1F" }, grid: { color: "#E0E8E6" },
+              ...(opts.yMin != null ? { min: opts.yMin } : {}),
+              ...(opts.yMax != null ? { max: opts.yMax } : {}),
+            },
+          },
+          layout: { padding: 10 },
+        },
+      });
+      // Chart.js (non-animated) renders synchronously on construction, but give it a tick to be safe.
+      setTimeout(() => {
+        // paint a white background behind the (otherwise transparent) chart
+        const bgCanvas = document.createElement("canvas");
+        bgCanvas.width = canvas.width;
+        bgCanvas.height = canvas.height;
+        const bgCtx = bgCanvas.getContext("2d");
+        bgCtx.fillStyle = "#FFFFFF";
+        bgCtx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
+        bgCtx.drawImage(canvas, 0, 0);
+        const dataUrl = bgCanvas.toDataURL("image/png");
+        chart.destroy();
+        resolve(dataUrl);
+      }, 50);
+    });
+  }
+
+  // ---------------------------------------------------------------------
+  // Workbook construction (ExcelJS)
+  // ---------------------------------------------------------------------
+  function styleHeaderCell(cell, fillColor) {
+    cell.font = { name: "Arial", size: 9, bold: true, color: { argb: WHITE } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: fillColor } };
+    cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    cell.border = thinBorder();
+  }
+  function thinBorder() {
+    const side = { style: "thin", color: { argb: "FFB9CFC8" } };
+    return { top: side, left: side, right: side, bottom: side };
+  }
+
+  async function buildWorkbook(well, rig, rows) {
+    const wb = new ExcelJS.Workbook();
+    const authorLine = `${MUD_ENGINEER_NAME} (${MUD_ENGINEER_EMAIL})`;
+    wb.creator = authorLine;
+    wb.lastModifiedBy = authorLine;
+    wb.created = new Date();
+    wb.modified = new Date();
+    const nRows = Math.max(rows.length, 1);
+
+    // ========================= SHEET 1: Rheology Log =========================
+    const ws = wb.addWorksheet("Rheology Log", { views: [{ showGridLines: false }] });
+
+    ws.mergeCells("A1:D2");
+    const titleCell = ws.getCell("A1");
+    titleCell.value = "BAKER HUGHES";
+    titleCell.font = { name: "Arial", size: 22, bold: true, color: { argb: WHITE } };
+    titleCell.alignment = { horizontal: "left", vertical: "middle", indent: 1 };
+    for (let r = 1; r <= 2; r++) for (let c = 1; c <= 4; c++) ws.getCell(r, c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: BH_DARK_GREEN } };
+
+    ws.mergeCells("E1:P2");
+    const subCell = ws.getCell("E1");
+    subCell.value = "DRILLING FLUIDS RHEOLOGY LOG  —  WATER-BASED MUD (WBM) MILLING FLUID";
+    subCell.font = { name: "Arial", size: 13, bold: true, color: { argb: WHITE } };
+    subCell.alignment = { horizontal: "center", vertical: "middle" };
+    for (let r = 1; r <= 2; r++) for (let c = 5; c <= 16; c++) ws.getCell(r, c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: BH_GREEN } };
+    ws.getRow(1).height = 20; ws.getRow(2).height = 20;
+
+    const infoLabels = [["A3","Well:"],["C3",well],["E3","Rig:"],["G3",rig],["I3","Fluid Type:"],["K3","WBM - Milling Fluid"],["N3","Test Temp:"],["O3","150 °F"]];
+    infoLabels.forEach(([addr, text]) => {
+      const cell = ws.getCell(addr);
+      cell.value = text;
+      if (["A3","E3","I3","N3"].includes(addr)) {
+        cell.font = { name: "Arial", size: 10, bold: true, color: { argb: BH_DARK_GREEN } };
+      } else {
+        cell.font = { name: "Arial", size: 10, bold: true, color: { argb: INPUT_BLUE } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF9E0" } };
+      }
+    });
+    ws.getRow(3).height = 16;
+
+    const engLabels = [["A4","Mud Engineer:"],["C4",MUD_ENGINEER_NAME],["F4","Email:"],["G4",MUD_ENGINEER_EMAIL]];
+    engLabels.forEach(([addr, text]) => {
+      const cell = ws.getCell(addr);
+      cell.value = text;
+      if (["A4","F4"].includes(addr)) {
+        cell.font = { name: "Arial", size: 10, bold: true, color: { argb: BH_DARK_GREEN } };
+      } else {
+        cell.font = { name: "Arial", size: 10, bold: true, color: { argb: INPUT_BLUE } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF9E0" } };
+      }
+    });
+    ws.mergeCells("G4:K4");
+    ws.getRow(4).height = 16;
+
+    ws.mergeCells("A5:P5");
+    const legend = ws.getCell("A5");
+    legend.value = "Legend:  Blue text = enter readings here (Mud Weight, dial readings, Funnel Viscosity, Gels, Chemistry values).   Black text = calculated automatically — do not overtype.   Rows imported from daily mud reports are marked in Remarks.";
+    legend.font = { name: "Arial", size: 9, italic: true, color: { argb: BH_BLACK } };
+    ws.getRow(5).height = 14;
+
+    const headers = ["Test\nNo.","Date","Time","Mud Weight\n(pcf)","600 rpm","300 rpm","200 rpm","100 rpm","6 rpm","3 rpm","PV\n(cP)","YP\n(lb/100ft²)","Funnel Visc.\n(sec)","Gel 10-sec\n(lb/100ft²)","Gel 10-min\n(lb/100ft²)","Remarks"];
+    const HEADER_ROW = 7;
+    headers.forEach((h, i) => { const c = ws.getCell(HEADER_ROW, i + 1); c.value = h; styleHeaderCell(c, BH_DARK_GREEN); });
+    ws.getRow(HEADER_ROW).height = 30;
+
+    const colWidths = [6,11,8,11,9,9,9,9,7,7,8,11,8,11,11,34];
+    colWidths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+    // Hidden helper column: an exact text key ("YYYY-MM-DD|HH:MM") this tool uses on re-import
+    // to tell which samples are already logged. Not meant to be read or edited by hand.
+    ws.getColumn(17).hidden = true;
+    ws.getCell(HEADER_ROW, 17).value = "_key";
+
+    const FIRST_DATA_ROW = HEADER_ROW + 1;
+    const LAST_DATA_ROW = FIRST_DATA_ROW + nRows - 1;
+
+    rows.forEach((data, idx) => {
+      const r = FIRST_DATA_ROW + idx;
+      const band = idx % 2 === 1;
+      const bandFill = band ? LIGHT_FILL : WHITE;
+
+      const testCell = ws.getCell(r, 1);
+      testCell.value = idx + 1;
+      testCell.font = { name: "Arial", size: 10, bold: true, color: { argb: BH_DARK_GREEN } };
+      testCell.alignment = { horizontal: "center" };
+
+      const dateCell = ws.getCell(r, 2);
+      dateCell.value = data.dateObj || null;
+      dateCell.numFmt = "yyyy-mm-dd";
+      ws.getCell(r, 3).value = data.time;
+      ws.getCell(r, 3).numFmt = "hh:mm";
+      ws.getCell(r, 4).value = data.mw;
+      ws.getCell(r, 4).numFmt = "0.0";
+
+      ["r600","r300","r200","r100","r6","r3"].forEach((key, off) => { ws.getCell(r, 5 + off).value = data[key]; });
+
+      const pvCell = ws.getCell(r, 11);
+      pvCell.value = { formula: `IF(E${r}="","",E${r}-F${r})` };
+      pvCell.numFmt = "0.0";
+      const ypCell = ws.getCell(r, 12);
+      ypCell.value = { formula: `IF(F${r}="","",F${r}-K${r})` };
+      ypCell.numFmt = "0.0";
+
+      // Funnel viscosity is a directly-reported reading (Mud Samples sheet, row 15 of the
+      // daily report), not a calculated value, so it's written as plain data, not a formula.
+      ws.getCell(r, 13).value = data.fv;
+      ws.getCell(r, 13).numFmt = "0";
+
+      ws.getCell(r, 14).value = data.gel10s;
+      ws.getCell(r, 15).value = data.gel10m;
+      ws.getCell(r, 16).value = data.remarks;
+      ws.getCell(r, 17).value = `${data.dateISO || ""}|${data.time || ""}`;
+
+      for (let col = 1; col <= 16; col++) {
+        const cell = ws.getCell(r, col);
+        cell.border = thinBorder();
+        if (![1, 11, 12].includes(col)) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: bandFill } };
+        if ([2,3,4,5,6,7,8,9,10,13,14,15,16].includes(col)) {
+          cell.font = { name: "Arial", size: 10, color: { argb: INPUT_BLUE } };
+          cell.protection = { locked: false }; // editable input cell
+        }
+        if ([11,12].includes(col)) {
+          cell.font = { name: "Arial", size: 10, bold: true, color: { argb: BH_BLACK } };
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: BANDFILL_FF2 } };
+        }
+        cell.alignment = col !== 16 ? { horizontal: "center", vertical: "middle" } : { horizontal: "left", vertical: "middle" };
+      }
+      // bake PV/YP computed values too, so the numbers show even before Excel recalculates
+      if (data.r600 != null && data.r300 != null) {
+        const pv = data.r600 - data.r300;
+        const yp = data.r300 - pv;
+        pvCell.value = { formula: `IF(E${r}="","",E${r}-F${r})`, result: pv };
+        ypCell.value = { formula: `IF(F${r}="","",F${r}-K${r})`, result: yp };
+      }
+    });
+
+    ws.views = [{ state: "frozen", ySplit: FIRST_DATA_ROW - 1, showGridLines: false }];
+
+    // Three separate rheology charts: YP, 6/3-rpm readings, and Gel strengths
+    const labels = rows.map((_, i) => String(i + 1));
+    const rheologyChartSpecs = [
+      {
+        title: "YP Trend (lb/100ft², 150°F)",
+        yTitle: "lb/100 ft²",
+        datasets: [
+          { label: "YP (lb/100ft²)", data: rows.map((d) => (d.r600 != null && d.r300 != null ? d.r300 - (d.r600 - d.r300) : null)), color: "#05322B" },
+        ],
+      },
+      {
+        title: "6/3-rpm Dial Readings (150°F)",
+        yTitle: "Dial reading",
+        datasets: [
+          { label: "6 rpm reading", data: rows.map((d) => d.r6), color: "#005AA9" },
+          { label: "3 rpm reading", data: rows.map((d) => d.r3), color: "#1B1B1F" },
+        ],
+      },
+      {
+        title: "Gel Strength Trend (lb/100ft²)",
+        yTitle: "lb/100 ft²",
+        datasets: [
+          { label: "Gel 10-sec", data: rows.map((d) => d.gel10s), color: "#02BC94" },
+          { label: "Gel 10-min", data: rows.map((d) => d.gel10m), color: "#018374" },
+        ],
+      },
+    ];
+    let rheoChartRow = LAST_DATA_ROW + 2;
+    for (const spec of rheologyChartSpecs) {
+      const png = await renderLineChartPNG({ title: spec.title, yTitle: spec.yTitle, labels, datasets: spec.datasets, width: 900, height: 360 });
+      const img = wb.addImage({ base64: png, extension: "png" });
+      ws.addImage(img, { tl: { col: 1, row: rheoChartRow }, ext: { width: 780, height: 312 } });
+      rheoChartRow += 17;
+    }
+
+    // ========================= SHEET 2: Chemistry Log =========================
+    const ws2 = wb.addWorksheet("Chemistry Log", { views: [{ showGridLines: false }] });
+
+    ws2.mergeCells("A1:D2");
+    const t2 = ws2.getCell("A1");
+    t2.value = "BAKER HUGHES";
+    t2.font = { name: "Arial", size: 22, bold: true, color: { argb: WHITE } };
+    t2.alignment = { horizontal: "left", vertical: "middle", indent: 1 };
+    for (let r = 1; r <= 2; r++) for (let c = 1; c <= 4; c++) ws2.getCell(r, c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: BH_DARK_GREEN } };
+
+    ws2.mergeCells("E1:J2");
+    const s2 = ws2.getCell("E1");
+    s2.value = "MUD CHEMISTRY LOG";
+    s2.font = { name: "Arial", size: 13, bold: true, color: { argb: WHITE } };
+    s2.alignment = { horizontal: "center", vertical: "middle" };
+    for (let r = 1; r <= 2; r++) for (let c = 5; c <= 10; c++) ws2.getCell(r, c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: BH_GREEN } };
+    ws2.getRow(1).height = 20; ws2.getRow(2).height = 20;
+
+    const info2 = [["A3","Well:"],["C3",well],["E3","Rig:"],["G3",rig],["I3","Fluid Type:"],["J3","WBM - Milling Fluid"]];
+    info2.forEach(([addr, text]) => {
+      const cell = ws2.getCell(addr);
+      cell.value = text;
+      if (["A3","E3","I3"].includes(addr)) {
+        cell.font = { name: "Arial", size: 10, bold: true, color: { argb: BH_DARK_GREEN } };
+      } else {
+        cell.font = { name: "Arial", size: 10, bold: true, color: { argb: INPUT_BLUE } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF9E0" } };
+      }
+    });
+    ws2.getRow(3).height = 16;
+
+    const eng2 = [["A4","Mud Engineer:"],["C4",MUD_ENGINEER_NAME],["F4","Email:"],["G4",MUD_ENGINEER_EMAIL]];
+    eng2.forEach(([addr, text]) => {
+      const cell = ws2.getCell(addr);
+      cell.value = text;
+      if (["A4","F4"].includes(addr)) {
+        cell.font = { name: "Arial", size: 10, bold: true, color: { argb: BH_DARK_GREEN } };
+      } else {
+        cell.font = { name: "Arial", size: 10, bold: true, color: { argb: INPUT_BLUE } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF9E0" } };
+      }
+    });
+    ws2.mergeCells("G4:J4");
+    ws2.getRow(4).height = 16;
+
+    ws2.mergeCells("A5:J5");
+    const legend2 = ws2.getCell("A5");
+    legend2.value = "Legend:  Blue text = enter readings here.   Black text = calculated automatically.";
+    legend2.font = { name: "Arial", size: 9, italic: true, color: { argb: BH_BLACK } };
+    ws2.getRow(5).height = 14;
+
+    const headers2 = ["Test\nNo.","Date","Time","Chlorides\n(mg/L, Cl⁻)","Calcium\n(mg/L, Ca²⁺)","pH","Remarks"];
+    const HEADER_ROW2 = 7;
+    headers2.forEach((h, i) => { const c = ws2.getCell(HEADER_ROW2, i + 1); c.value = h; styleHeaderCell(c, BH_DARK_GREEN); });
+    ws2.getRow(HEADER_ROW2).height = 28;
+
+    const colWidths2 = [6,11,8,13,13,8,34];
+    colWidths2.forEach((w, i) => { ws2.getColumn(i + 1).width = w; });
+
+    const FIRST_DATA_ROW2 = HEADER_ROW2 + 1;
+    const LAST_DATA_ROW2 = FIRST_DATA_ROW2 + nRows - 1;
+
+    rows.forEach((data, idx) => {
+      const r = FIRST_DATA_ROW2 + idx;
+      const band = idx % 2 === 1;
+      const bandFill = band ? LIGHT_FILL : WHITE;
+
+      const testCell = ws2.getCell(r, 1);
+      testCell.value = idx + 1;
+      testCell.font = { name: "Arial", size: 10, bold: true, color: { argb: BH_DARK_GREEN } };
+
+      ws2.getCell(r, 2).value = data.dateObj || null;
+      ws2.getCell(r, 2).numFmt = "yyyy-mm-dd";
+      ws2.getCell(r, 3).value = data.time;
+      ws2.getCell(r, 3).numFmt = "hh:mm";
+      ws2.getCell(r, 4).value = data.chlorides;
+      ws2.getCell(r, 4).numFmt = "#,##0";
+      ws2.getCell(r, 5).value = data.calcium;
+      ws2.getCell(r, 5).numFmt = "#,##0";
+      ws2.getCell(r, 6).value = data.ph;
+      ws2.getCell(r, 6).numFmt = "0.0";
+      ws2.getCell(r, 7).value = data.remarks;
+
+      for (let col = 1; col <= 7; col++) {
+        const cell = ws2.getCell(r, col);
+        cell.border = thinBorder();
+        cell.alignment = col !== 7 ? { horizontal: "center", vertical: "middle" } : { horizontal: "left", vertical: "middle" };
+        if (col !== 1) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: bandFill } };
+        if ([2,3,4,5,6,7].includes(col)) {
+          cell.font = { name: "Arial", size: 10, color: { argb: INPUT_BLUE } };
+          cell.protection = { locked: false }; // editable input cell
+        }
+      }
+    });
+
+    ws2.views = [{ state: "frozen", ySplit: FIRST_DATA_ROW2 - 1, showGridLines: false }];
+
+    const chartConfigs = [
+      { title: "Chlorides Trend (mg/L, Cl⁻)", yTitle: "mg/L", key: "chlorides", color: "#05322B" },
+      { title: "Calcium Trend (mg/L, Ca²⁺)", yTitle: "mg/L", key: "calcium", color: "#005AA9" },
+      { title: "pH Trend", yTitle: "pH", key: "ph", color: "#02BC94" },
+    ];
+    let chartRow = LAST_DATA_ROW2 + 2;
+    for (const cfg of chartConfigs) {
+      const values = rows.map((d) => d[cfg.key]);
+      let yRange = {};
+      if (cfg.key === "ph") yRange = phAxisRange(values);
+      else if (cfg.key === "chlorides") yRange = chloridesAxisRange(values);
+      else if (cfg.key === "calcium") yRange = calciumAxisRange(values);
+      const png = await renderLineChartPNG({
+        title: cfg.title, yTitle: cfg.yTitle, labels,
+        datasets: [{ label: cfg.title, data: values, color: cfg.color }],
+        width: 900, height: 360, yMin: yRange.min, yMax: yRange.max,
+      });
+      const img = wb.addImage({ base64: png, extension: "png" });
+      ws2.addImage(img, { tl: { col: 1, row: chartRow }, ext: { width: 780, height: 312 } });
+      chartRow += 17;
+    }
+
+    // Sheet protection (if wanted) is applied afterwards via protectWorkbookSheets(),
+    // so the same built workbook can be exported either locked or fully unlocked
+    // without rebuilding it (and re-rendering all the charts) twice.
+    return wb;
+  }
+
+  // Locks the sheet layout (headers, labels, formulas, Well/Rig info) so only the
+  // blue input cells can be edited. No password is set, so this guards against
+  // accidental edits rather than deliberate tampering — Excel's own "Unprotect
+  // Sheet" works without a prompt. Say the word if real password protection is wanted.
+  async function protectWorkbookSheets(wb) {
+    const ws = wb.getWorksheet("Rheology Log");
+    const ws2 = wb.getWorksheet("Chemistry Log");
+    if (ws) await ws.protect(undefined, { selectLockedCells: true, selectUnlockedCells: true, formatCells: false });
+    if (ws2) await ws2.protect(undefined, { selectLockedCells: true, selectUnlockedCells: true, formatCells: false });
+  }
+
+  // ---------------------------------------------------------------------
+  // PDF report of just the charts, laid out for printing/sharing
+  // ---------------------------------------------------------------------
+  async function buildReportPDF(well, rig, rows) {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const dg = [5, 50, 43], gr = [1, 131, 116], lg = [2, 188, 148], blk = [27, 27, 31];
+
+    const dates = rows.map((r) => r.dateISO).filter(Boolean).sort();
+    const dateRange = dates.length ? (dates[0] === dates[dates.length - 1] ? dates[0] : `${dates[0]}  to  ${dates[dates.length - 1]}`) : "n/a";
+    const generated = new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC";
+
+    // -------- Cover page --------
+    doc.setFillColor(...dg);
+    doc.rect(0, 0, pageW, 48, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(26);
+    doc.text("BAKER HUGHES", 15, 22);
+    doc.setFontSize(12);
+    doc.setFont("helvetica", "normal");
+    doc.text("Drilling Fluids Rheology & Chemistry Report", 15, 32);
+    doc.setFontSize(10);
+    doc.text("Water-Based Mud (WBM) Milling Fluid", 15, 40);
+
+    doc.setTextColor(...blk);
+    let y = 66;
+    const field = (label, value) => {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(...dg);
+      doc.text(label, 15, y);
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(...blk);
+      doc.text(String(value), 60, y);
+      y += 9;
+    };
+    field("Well:", well);
+    field("Rig:", rig);
+    field("Fluid Type:", "WBM - Milling Fluid");
+    field("Test Temp:", "150 °F");
+    y += 3;
+    field("Mud Engineer:", MUD_ENGINEER_NAME);
+    field("Email:", MUD_ENGINEER_EMAIL);
+    y += 3;
+    field("Date range:", dateRange);
+    field("Total samples:", String(rows.length));
+    field("Report generated:", generated);
+
+    doc.setDrawColor(...gr);
+    doc.setLineWidth(0.8);
+    doc.line(15, y + 4, pageW - 15, y + 4);
+    doc.setFontSize(9);
+    doc.setTextColor(120, 120, 120);
+    doc.text("Charts on the following pages are generated from the attached Rheology & Chemistry Log.", 15, y + 11);
+
+    // Header band + footer drawn identically on every page after the cover — used for the
+    // chart pages below and, via autoTable's didDrawPage hook, for every page of the data
+    // tables too (including any extra pages a long table overflows onto).
+    function drawPageChrome() {
+      doc.setFillColor(...dg);
+      doc.rect(0, 0, pageW, 16, "F");
+      doc.setTextColor(255, 255, 255);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.text("BAKER HUGHES", 10, 10.5);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.text(`Well ${well}  ·  Rig ${rig}`, pageW - 10, 10.5, { align: "right" });
+
+      doc.setFontSize(8);
+      doc.setTextColor(140, 140, 140);
+      doc.text(`${MUD_ENGINEER_NAME}  ·  ${MUD_ENGINEER_EMAIL}`, 15, pageH - 10);
+      doc.text(`Page ${doc.internal.getNumberOfPages()}`, pageW - 15, pageH - 10, { align: "right" });
+      doc.setTextColor(...blk);
+    }
+
+    // -------- Data tables first (full numeric log, so the report stands on its own) --------
+    const fmtNum = (v, dp) => (v == null ? "" : (dp != null ? Number(v).toFixed(dp) : String(v)));
+
+    const rheoHead = ["#", "Date", "Time", "MW\n(pcf)", "600", "300", "200", "100", "6", "3", "PV\n(cP)", "YP\n(lb/100ft^2)", "FV\n(sec)", "Gel\n10-s", "Gel\n10-m"];
+    const rheoBody = rows.map((d, i) => {
+      const pv = d.r600 != null && d.r300 != null ? d.r600 - d.r300 : null;
+      const yp = d.r600 != null && d.r300 != null ? d.r300 - pv : null;
+      return [
+        i + 1, d.dateISO || "", d.time || "",
+        fmtNum(d.mw, 1), fmtNum(d.r600), fmtNum(d.r300), fmtNum(d.r200), fmtNum(d.r100), fmtNum(d.r6), fmtNum(d.r3),
+        fmtNum(pv, 1), fmtNum(yp, 1), fmtNum(d.fv), fmtNum(d.gel10s), fmtNum(d.gel10m),
+      ];
+    });
+
+    doc.addPage();
+    drawPageChrome();
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(15);
+    doc.setTextColor(...blk);
+    doc.text("Rheology Readings - Data Table", 15, 28);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(90, 90, 90);
+    doc.text(`${rows.length} sample(s), 150°F - PV/YP and Gel strengths in lb/100ft^2`, 15, 35);
+    doc.setTextColor(...blk);
+
+    doc.autoTable({
+      head: [rheoHead],
+      body: rheoBody,
+      startY: 40,
+      margin: { top: 20, bottom: 18, left: 8, right: 8 },
+      styles: { fontSize: 7, cellPadding: 1.6, lineColor: [215, 227, 224], lineWidth: 0.1, halign: "center", valign: "middle", textColor: blk },
+      headStyles: { fillColor: dg, textColor: [255, 255, 255], fontStyle: "bold", fontSize: 7 },
+      alternateRowStyles: { fillColor: [242, 248, 247] },
+      theme: "grid",
+      didDrawPage: () => drawPageChrome(),
+    });
+
+    const chemHead = ["#", "Date", "Time", "Chlorides\n(mg/L)", "Calcium\n(mg/L)", "pH"];
+    const chemBody = rows.map((d, i) => [
+      i + 1, d.dateISO || "", d.time || "",
+      d.chlorides == null ? "" : Number(d.chlorides).toLocaleString(),
+      d.calcium == null ? "" : Number(d.calcium).toLocaleString(),
+      d.ph == null ? "" : Number(d.ph).toFixed(1),
+    ]);
+
+    doc.addPage();
+    drawPageChrome();
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(15);
+    doc.setTextColor(...blk);
+    doc.text("Chemistry Readings - Data Table", 15, 28);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(90, 90, 90);
+    doc.text(`${rows.length} sample(s)`, 15, 35);
+    doc.setTextColor(...blk);
+
+    doc.autoTable({
+      head: [chemHead],
+      body: chemBody,
+      startY: 40,
+      margin: { top: 20, bottom: 18, left: 10, right: 10 },
+      styles: { fontSize: 8.5, cellPadding: 2.2, lineColor: [215, 227, 224], lineWidth: 0.1, halign: "center", valign: "middle", textColor: blk },
+      headStyles: { fillColor: dg, textColor: [255, 255, 255], fontStyle: "bold" },
+      alternateRowStyles: { fillColor: [242, 248, 247] },
+      theme: "grid",
+      didDrawPage: () => drawPageChrome(),
+    });
+
+    // -------- One page per chart --------
+    const labels = rows.map((_, i) => String(i + 1));
+    const chartSpecs = [
+      {
+        title: "YP Trend",
+        subtitle: "lb/100ft^2, 150°F",
+        yTitle: "lb/100 ft²",
+        datasets: [
+          { label: "YP (lb/100ft²)", data: rows.map((d) => (d.r600 != null && d.r300 != null ? d.r300 - (d.r600 - d.r300) : null)), color: "#05322B" },
+        ],
+      },
+      {
+        title: "6/3-rpm Dial Readings",
+        subtitle: "150°F",
+        yTitle: "Dial reading",
+        datasets: [
+          { label: "6 rpm reading", data: rows.map((d) => d.r6), color: "#005AA9" },
+          { label: "3 rpm reading", data: rows.map((d) => d.r3), color: "#1B1B1F" },
+        ],
+      },
+      {
+        title: "Gel Strength Trend",
+        subtitle: "lb/100ft^2",
+        yTitle: "lb/100 ft²",
+        datasets: [
+          { label: "Gel 10-sec", data: rows.map((d) => d.gel10s), color: "#02BC94" },
+          { label: "Gel 10-min", data: rows.map((d) => d.gel10m), color: "#018374" },
+        ],
+      },
+      { title: "Chlorides Trend", subtitle: "mg/L, Cl-", yTitle: "mg/L", datasets: [{ label: "Chlorides (mg/L)", data: rows.map((d) => d.chlorides), color: "#05322B" }] },
+      { title: "Calcium Trend", subtitle: "mg/L, Ca2+", yTitle: "mg/L", datasets: [{ label: "Calcium (mg/L)", data: rows.map((d) => d.calcium), color: "#005AA9" }] },
+      { title: "pH Trend", subtitle: "", yTitle: "pH", datasets: [{ label: "pH", data: rows.map((d) => d.ph), color: "#02BC94" }] },
+    ];
+
+    for (const spec of chartSpecs) {
+      doc.addPage();
+      drawPageChrome();
+
+      doc.setTextColor(...blk);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(15);
+      doc.text(spec.title, 15, 28);
+      if (spec.subtitle) {
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(10);
+        doc.setTextColor(90, 90, 90);
+        doc.text(spec.subtitle, 15, 35);
+      }
+
+      let yRange = {};
+      if (spec.title === "pH Trend") yRange = phAxisRange(spec.datasets[0].data);
+      else if (spec.title === "Chlorides Trend") yRange = chloridesAxisRange(spec.datasets[0].data);
+      else if (spec.title === "Calcium Trend") yRange = calciumAxisRange(spec.datasets[0].data);
+      const png = await renderLineChartPNG({
+        title: "", yTitle: spec.yTitle, labels, datasets: spec.datasets, width: 1000, height: 820,
+        yMin: yRange.min, yMax: yRange.max,
+      });
+      const imgW = pageW - 30;
+      const imgH = imgW * (820 / 1000);
+      doc.addImage(png, "PNG", 15, 44, imgW, imgH);
+    }
+
+    return doc.output("blob");
+  }
+
+  // ---------------------------------------------------------------------
+  // Main build handler
+  // ---------------------------------------------------------------------
+  buildBtn.addEventListener("click", async () => {
+    clearLog();
+    downloadWrap.style.display = "none";
+    previewWrap.innerHTML = "";
+    buildBtn.disabled = true;
+    buildBtn.textContent = "Building…";
+
+    try {
+      let existingRows = [];
+      let existingWell = null, existingRig = null;
+      if (existingFile) {
+        try {
+          const ex = await parseExistingLog(existingFile);
+          existingRows = ex.rows;
+          existingWell = ex.well;
+          existingRig = ex.rig;
+          log(`✓ Existing log "${existingFile.name}": ${existingRows.length} row(s) already logged (well ${existingWell || "?"}, rig ${existingRig || "?"})`, "ok");
+        } catch (e) {
+          log(`✗ Existing log "${existingFile.name}": ${e.message}`, "err");
+        }
+      }
+
+      log(`Reading ${selectedFiles.length} new file(s)…`);
+      const reports = [];
+      for (const f of selectedFiles) {
+        try {
+          const rep = await parseDailyReport(f);
+          reports.push(rep);
+          log(`  ✓ ${f.name}: ${rep.samples.length} sample(s) found (well ${rep.well || "?"}, date ${dateToISO(rep.date) || "?"})`, "ok");
+        } catch (e) {
+          log(`  ✗ ${f.name}: ${e.message}`, "err");
+        }
+      }
+
+      const detectedWells = [...new Set([existingWell, ...reports.map((r) => r.well)].filter(Boolean))];
+      let well = wellOverrideEl.value.trim();
+      if (!well) {
+        if (detectedWells.length === 1) well = detectedWells[0];
+        else if (detectedWells.length > 1) {
+          log(`Warning: multiple wells detected (${detectedWells.join(", ")}). Using "${detectedWells[0]}" — set the Well field above to override.`, "warn");
+          well = detectedWells[0];
+        } else {
+          well = "UNKNOWN";
+        }
+      }
+      const rig = rigNameEl.value.trim() || existingRig || "T-570";
+
+      const newRows = [];
+      for (const rep of reports) {
+        for (const s of rep.samples) {
+          newRows.push({
+            dateObj: rep.date || null,
+            dateISO: dateToISO(rep.date),
+            time: timeStrToHHMM(s.timeRaw),
+            mw: s.mw, r600: s.r600, r300: s.r300, r200: s.r200, r100: s.r100, r6: s.r6, r3: s.r3,
+            fv: s.fv,
+            gel10s: s.gel10s, gel10m: s.gel10m,
+            chlorides: s.chlorides, calcium: s.calcium, ph: s.ph,
+            remarks: `${s.mudType || ""} - ${s.label} (${rep.fname})`,
+          });
+        }
+      }
+
+      const { rows: manualRows, invalidCount } = gatherManualRows();
+      if (invalidCount > 0) {
+        log(`Warning: ${invalidCount} manual row(s) had readings but no Date/Time, so they were skipped. Date and Time are required.`, "warn");
+      }
+      if (manualRows.length > 0) {
+        log(`✓ ${manualRows.length} manually entered sample(s) included.`, "ok");
+        newRows.push(...manualRows);
+      }
+
+      // merge, skipping any new row that matches an existing row's date+time (already logged)
+      const existingKeys = new Set(existingRows.map((r) => `${r.dateISO}|${r.time}`));
+      let skipped = 0;
+      const mergedNew = [];
+      for (const row of newRows) {
+        const key = `${row.dateISO}|${row.time}`;
+        if (existingKeys.has(key)) { skipped++; continue; }
+        existingKeys.add(key);
+        mergedNew.push(row);
+      }
+      if (skipped > 0) log(`Skipped ${skipped} sample(s) already present in the existing log.`, "warn");
+
+      const rows = existingRows.concat(mergedNew);
+      rows.sort((a, b) => {
+        const da = a.dateISO || "0000-00-00", db = b.dateISO || "0000-00-00";
+        if (da !== db) return da < db ? -1 : 1;
+        return (a.time || "") < (b.time || "") ? -1 : 1;
+      });
+
+      if (rows.length === 0) {
+        log("No usable rheology samples found. Nothing to export.", "err");
+        return;
+      }
+
+      log(`Building workbook for well ${well} / rig ${rig} — ${rows.length} total sample row(s) (${existingRows.length} carried over, ${mergedNew.length} new)…`);
+      const wb = await buildWorkbook(well, rig, rows);
+      const baseName = `rheology_chemistry_${well}_${rig.replace(/\s+/g, "")}`;
+
+      // Unlocked version first — same workbook, no protection applied yet.
+      const unlockedBuffer = await wb.xlsx.writeBuffer();
+      const unlockedBlob = new Blob([unlockedBuffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const unlockedUrl = URL.createObjectURL(unlockedBlob);
+      const unlockedName = `${baseName}_unlocked.xlsx`;
+      unlockedDownloadLink.href = unlockedUrl;
+      unlockedDownloadLink.download = unlockedName;
+      unlockedDownloadName.textContent = unlockedName;
+      lastXlsxUnlockedBlob = unlockedBlob;
+      lastXlsxUnlockedName = unlockedName;
+
+      // Then lock the sheet layout in-place and export the protected (default) version.
+      await protectWorkbookSheets(wb);
+      const buffer = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const outName = `${baseName}.xlsx`;
+      downloadLink.href = url;
+      downloadLink.download = outName;
+      downloadName.textContent = outName;
+      downloadWrap.style.display = "block";
+      lastXlsxBlob = blob;
+      lastXlsxName = outName;
+
+      // quick on-screen preview of the combined rows
+      let html = '<table class="preview"><tr><th>#</th><th>Date</th><th>Time</th><th>MW (pcf)</th><th>600</th><th>300</th><th>200</th><th>100</th><th>6</th><th>3</th><th>PV</th><th>YP</th><th>Gel10s</th><th>Gel10m</th><th>Cl (mg/L)</th><th>Ca (mg/L)</th><th>pH</th></tr>';
+      rows.forEach((d, i) => {
+        const pv = (d.r600 != null && d.r300 != null) ? d.r600 - d.r300 : "";
+        const yp = (d.r600 != null && d.r300 != null) ? d.r300 - pv : "";
+        html += `<tr><td>${i+1}</td><td>${d.dateISO||""}</td><td>${d.time}</td><td>${d.mw??""}</td><td>${d.r600??""}</td><td>${d.r300??""}</td><td>${d.r200??""}</td><td>${d.r100??""}</td><td>${d.r6??""}</td><td>${d.r3??""}</td><td>${pv}</td><td>${yp}</td><td>${d.gel10s??""}</td><td>${d.gel10m??""}</td><td>${d.chlorides??""}</td><td>${d.calcium??""}</td><td>${d.ph??""}</td></tr>`;
+      });
+      html += "</table>";
+      previewWrap.innerHTML = html;
+
+      lastBuild = { well, rig, rows };
+      pdfWrap.style.display = "block";
+      pdfDownloadWrap.style.display = "none";
+
+      log("Done — workbook ready to download.", "ok");
+    } catch (err) {
+      console.error(err);
+      log("Unexpected error: " + err.message, "err");
+    } finally {
+      updateBuildEnabled();
+      buildBtn.textContent = "Build Rheology & Chemistry Workbook";
+    }
+  });
+
+  pdfBtn.addEventListener("click", async () => {
+    if (!lastBuild) return;
+    pdfBtn.disabled = true;
+    pdfBtn.textContent = "Building report…";
+    try {
+      const blob = await buildReportPDF(lastBuild.well, lastBuild.rig, lastBuild.rows);
+      const url = URL.createObjectURL(blob);
+      const outName = `rheology_chemistry_report_${lastBuild.well}_${lastBuild.rig.replace(/\s+/g, "")}.pdf`;
+      pdfDownloadLink.href = url;
+      pdfDownloadLink.download = outName;
+      pdfDownloadName.textContent = outName;
+      pdfDownloadWrap.style.display = "block";
+      lastPdfBlob = blob;
+      lastPdfName = outName;
+    } catch (err) {
+      console.error(err);
+      log("PDF report error: " + err.message, "err");
+    } finally {
+      pdfBtn.disabled = false;
+      pdfBtn.textContent = "Export Charts as PDF Report";
+    }
+  });
+})();
+</script>
+</body>
+</html>
