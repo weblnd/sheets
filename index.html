@@ -64,6 +64,39 @@
     padding: 24px;
     margin-bottom: 20px;
   }
+  .instructions {
+    background: #F2FAF8;
+    border: 1px solid var(--bh-light-green);
+    border-left: 5px solid var(--bh-green);
+    border-radius: 8px;
+    padding: 18px 24px;
+    margin-bottom: 20px;
+  }
+  .instructions h2 {
+    margin: 0 0 10px 0;
+    font-size: 15px;
+    color: var(--bh-dark-green);
+  }
+  .instructions ol {
+    margin: 0 0 10px 0;
+    padding-left: 20px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .instructions ol li { margin-bottom: 6px; }
+  .instructions .note {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border);
+  }
+  .instructions summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: var(--bh-dark-green);
+    font-size: 15px;
+  }
   .card h2 {
     margin: 0 0 14px 0;
     font-size: 16px;
@@ -235,6 +268,19 @@
 </header>
 
 <main>
+  <details class="instructions" open>
+    <summary>How to use this tool</summary>
+    <ol>
+      <li><strong>First time:</strong> skip straight to card 3 and upload one or more daily mud report files (the Aramco "Mud Form" workbooks) — the tool reads the rheology and chemistry readings out of them automatically, at both the 08:00 and 18:00 samples.</li>
+      <li><strong>Every time after that:</strong> in card 1, upload the Rheology/Chemistry workbook this tool built for you last time, then in card 3 add only the <em>new</em> daily report file(s) since then. Rows already in the log are kept and new ones are merged in — nothing is re-typed and nothing is overwritten.</li>
+      <li>Got a reading that isn't in a daily report file (a quick field check, a one-off sample)? Add it by hand in card 4 — click "+ Add sample row" for each extra reading. It gets sorted into the log by date automatically, right alongside the imported rows.</li>
+      <li>Well and rig name are auto-detected from the file name and the existing log. Only fill in card 2 if you want to override them, or nothing was detected yet.</li>
+      <li>Click "Build" in card 5. You'll get a <strong>locked workbook</strong> (safe for routine logging — only the data cells are editable) and an <strong>unlocked workbook</strong> (everything editable, including headers). "Export Charts as PDF Report" then turns the same data into a shareable PDF with data tables and all charts.</li>
+      <li>Use "Save As…" next to any download if you want to choose the folder and file name yourself, instead of it going to your browser's default Downloads folder.</li>
+    </ol>
+    <div class="note">Everything runs locally in your browser — no file is ever uploaded to a server. An internet connection is only needed the first time the page loads, to fetch the four small libraries it's built on.</div>
+  </details>
+
   <div class="card">
     <h2>1 &middot; Existing log <span style="font-weight:400; color:var(--muted); font-size:12px;">(optional — attach the workbook you already have to keep adding to it)</span></h2>
     <div id="existingDropzone">
@@ -906,6 +952,9 @@
         cell.font = { name: "Arial", size: 10, bold: true, color: { argb: INPUT_BLUE } };
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF9E0" } };
       }
+      // Well and Rig stay editable even in the protected workbook, so a typo or a
+      // reused template can be fixed directly in Excel without the unlocked version.
+      if (addr === "C3" || addr === "G3") cell.protection = { locked: false };
     });
     ws.getRow(3).height = 16;
 
@@ -1069,6 +1118,7 @@
         cell.font = { name: "Arial", size: 10, bold: true, color: { argb: INPUT_BLUE } };
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF9E0" } };
       }
+      if (addr === "C3" || addr === "G3") cell.protection = { locked: false };
     });
     ws2.getRow(3).height = 16;
 
