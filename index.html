@@ -409,7 +409,7 @@
   // ---------------------------------------------------------------------
   const ROW = {
     MUD_TYPE: 2, TIME: 3, MW: 12, FUNNEL_VISC: 15, R600: 17, R300: 18, R200: 19, R100: 20, R6: 21, R3: 22,
-    GEL10S: 26, GEL10M: 27, CALCIUM: 44, CHLORIDES: 47, PH: 49
+    GEL10S: 26, GEL10M: 27, CALCIUM: 44, CHLORIDES: 47, MBT: 48, PH: 49
   };
   const SAMPLE_COLS = { "Sample 1": 3, "Sample 2": 5, "Sample 3": 7 };
   const MONTHS = { Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11 };
@@ -762,6 +762,7 @@
         gel10m: cellAt(arr, ROW.GEL10M, col),
         chlorides: cellAt(arr, ROW.CHLORIDES, col),
         calcium: cellAt(arr, ROW.CALCIUM, col),
+        mbt: cellAt(arr, ROW.MBT, col),
         ph: cellAt(arr, ROW.PH, col),
       });
     }
