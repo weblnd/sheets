@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Baker Hughes — Rheology &amp; Chemistry Importer</title>
+<title>Rheology &amp; Chemistry Importer</title>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
@@ -263,7 +263,7 @@
 <body>
 
 <header>
-  <div class="wordmark">BAKER HUGHES</div>
+  <div class="wordmark" id="headerWordmark">RHEOLOGY &amp; CHEMISTRY LOG</div>
   <div class="subtitle">Rheology &amp; Chemistry Importer — WBM Milling Fluid</div>
 </header>
 
@@ -274,7 +274,7 @@
       <li><strong>First time:</strong> skip straight to card 3 and upload one or more daily mud report files (the Aramco "Mud Form" workbooks) — the tool reads the rheology and chemistry readings out of them automatically, at both the 08:00 and 18:00 samples.</li>
       <li><strong>Every time after that:</strong> in card 1, upload the Rheology/Chemistry workbook this tool built for you last time, then in card 3 add only the <em>new</em> daily report file(s) since then. Rows already in the log are kept and new ones are merged in — nothing is re-typed and nothing is overwritten.</li>
       <li>Got a reading that isn't in a daily report file (a quick field check, a one-off sample)? Add it by hand in card 4 — click "+ Add sample row" for each extra reading. It gets sorted into the log by date automatically, right alongside the imported rows.</li>
-      <li>Well and rig name are auto-detected from the file name and the existing log. Only fill in card 2 if you want to override them, or nothing was detected yet.</li>
+      <li>Well and rig name are auto-detected from the file name and the existing log. Fill in card 2 to override them, or nothing was detected yet — and add your company, name and contact there so the workbook and PDF report are branded for you, not anyone else.</li>
       <li>Click "Build" in card 5. You'll get a <strong>locked workbook</strong> (safe for routine logging — only the data cells are editable) and an <strong>unlocked workbook</strong> (everything editable, including headers). "Export Charts as PDF Report" then turns the same data into a shareable PDF with data tables and all charts.</li>
       <li>Use "Save As…" next to any download if you want to choose the folder and file name yourself, instead of it going to your browser's default Downloads folder.</li>
     </ol>
@@ -292,7 +292,7 @@
   </div>
 
   <div class="card">
-    <h2>2 &middot; Well details</h2>
+    <h2>2 &middot; Well &amp; report details</h2>
     <div class="row">
       <div>
         <label for="wellOverride">Well (leave blank to auto-detect)</label>
@@ -300,7 +300,21 @@
       </div>
       <div>
         <label for="rigName">Rig name (leave blank to auto-detect)</label>
-        <input type="text" id="rigName" placeholder="e.g. T-570">
+        <input type="text" id="rigName" placeholder="e.g. your rig name">
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px;">
+      <div>
+        <label for="companyName">Company / operator (optional)</label>
+        <input type="text" id="companyName" placeholder="e.g. your company name">
+      </div>
+      <div>
+        <label for="engineerName">Mud engineer name</label>
+        <input type="text" id="engineerName" placeholder="e.g. your name">
+      </div>
+      <div>
+        <label for="engineerContact">Mud engineer contact</label>
+        <input type="text" id="engineerContact" placeholder="email or phone">
       </div>
     </div>
   </div>
@@ -321,7 +335,7 @@
       <table class="manual" id="manualTable">
         <thead>
           <tr>
-            <th>Date</th><th>Time</th><th>MW<br>(pcf)</th><th>600</th><th>300</th><th>200</th><th>100</th><th>6</th><th>3</th>
+            <th>Date</th><th>Time</th><th>Mud<br>Type</th><th>MW<br>(pcf)</th><th>600</th><th>300</th><th>200</th><th>100</th><th>6</th><th>3</th>
             <th>Funnel<br>Visc.</th><th>Gel<br>10-s</th><th>Gel<br>10-m</th><th>Chlorides<br>(mg/L)</th><th>Calcium<br>(mg/L)</th><th>pH</th><th>Remarks</th><th></th>
           </tr>
         </thead>
@@ -363,7 +377,7 @@
 
 <footer>
   <div style="font-weight:700; color:var(--bh-dark-green); font-size:14px; margin-bottom:4px;">
-    Mohamed Selim &nbsp;&middot;&nbsp; mohamed.selim2@bakerhughes.com
+    Rheology &amp; Chemistry Log Tool — free for any mud engineer to use
   </div>
   Runs entirely in your browser — no files are uploaded anywhere. Requires an internet connection the first time
   it loads (to fetch the reader/writer libraries), but the import itself happens locally on your machine.
@@ -374,7 +388,7 @@
   "use strict";
 
   // ---------------------------------------------------------------------
-  // Baker Hughes brand palette
+  // Color palette (variable names kept as BH_* internally; not tied to any company)
   // ---------------------------------------------------------------------
   const BH_DARK_GREEN  = "FF05322B";
   const BH_GREEN       = "FF018374";
@@ -386,8 +400,9 @@
   const INPUT_BLUE     = "FF0000FF";
   const BANDFILL_FF2   = "FFF2F2F2";
 
-  const MUD_ENGINEER_NAME = "Mohamed Selim";
-  const MUD_ENGINEER_EMAIL = "mohamed.selim2@bakerhughes.com";
+  // Company / mud engineer identity is no longer hardcoded — it comes from the
+  // "Well & report details" card (card 2) at build time, so this tool works for
+  // any mud engineer at any company. See companyNameEl / engineerNameEl / engineerContactEl.
 
   // ---------------------------------------------------------------------
   // Aramco "Mud Form" row map (1-based row numbers in the "Mud Samples" sheet)
@@ -413,6 +428,15 @@
   const previewWrap = document.getElementById("previewWrap");
   const wellOverrideEl = document.getElementById("wellOverride");
   const rigNameEl = document.getElementById("rigName");
+  const companyNameEl = document.getElementById("companyName");
+  const engineerNameEl = document.getElementById("engineerName");
+  const engineerContactEl = document.getElementById("engineerContact");
+  const headerWordmarkEl = document.getElementById("headerWordmark");
+  const DEFAULT_WORDMARK = "RHEOLOGY & CHEMISTRY LOG";
+  companyNameEl.addEventListener("input", () => {
+    const v = companyNameEl.value.trim();
+    headerWordmarkEl.textContent = v ? v.toUpperCase() : DEFAULT_WORDMARK;
+  });
   const existingDropzone = document.getElementById("existingDropzone");
   const existingInput = document.getElementById("existingInput");
   const existingFileListEl = document.getElementById("existingFileList");
@@ -592,6 +616,16 @@
     timeTd.appendChild(timeInput);
     tr.appendChild(timeTd);
 
+    const mudTypeTd = document.createElement("td");
+    mudTypeTd.className = "rem";
+    const mudTypeInput = document.createElement("input");
+    mudTypeInput.type = "text";
+    mudTypeInput.dataset.field = "mudType";
+    mudTypeInput.placeholder = "e.g. WBM";
+    mudTypeInput.style.width = "70px";
+    mudTypeTd.appendChild(mudTypeInput);
+    tr.appendChild(mudTypeTd);
+
     MANUAL_NUM_FIELDS.forEach((f) => {
       const td = document.createElement("td");
       td.className = "num";
@@ -646,14 +680,16 @@
         vals[f] = raw === "" ? null : parseFloat(raw);
       });
       const remarks = get("remarks").value.trim();
+      const mudType = get("mudType").value.trim();
       const allNumBlank = MANUAL_NUM_FIELDS.every((f) => vals[f] == null);
-      if (!dateStr && !timeStr && allNumBlank && !remarks) return; // fully blank row, ignore silently
+      if (!dateStr && !timeStr && allNumBlank && !remarks && !mudType) return; // fully blank row, ignore silently
       if (!dateStr || !timeStr) { invalidCount++; return; }
       const [y, mo, da] = dateStr.split("-").map((x) => parseInt(x, 10));
       rows.push({
         dateObj: new Date(Date.UTC(y, mo - 1, da)),
         dateISO: dateStr,
         time: timeStr,
+        mudType: mudType || null,
         mw: vals.mw, r600: vals.r600, r300: vals.r300, r200: vals.r200, r100: vals.r100, r6: vals.r6, r3: vals.r3,
         fv: vals.fv, gel10s: vals.gel10s, gel10m: vals.gel10m,
         chlorides: vals.chlorides, calcium: vals.calcium, ph: vals.ph,
@@ -746,6 +782,11 @@
 
     const well = cellAt(rheo, 3, 3);
     const rig = cellAt(rheo, 3, 7);
+    // Company is the title-band cell (A1); blank/generic placeholder values aren't a real company.
+    let company = cellAt(rheo, 1, 1);
+    if (typeof company === "string" && /^(RHEOLOGY|DRILLING FLUIDS)/i.test(company.trim())) company = null;
+    const engineerName = cellAt(rheo, 4, 3);
+    const engineerContact = cellAt(rheo, 4, 7);
 
     const HEADER_ROW = 7;
     const rows = [];
@@ -755,18 +796,24 @@
       if (testNo === null || testNo === "") break;
 
       // Prefer the hidden "_key" column (exact text, immune to Excel-date round-trip drift).
-      // Fall back to the visible Date/Time cells for logs built before that column existed.
-      const keyRaw = cellAt(rheo, r, 17);
-      let dateISO = null, time = null;
-      if (typeof keyRaw === "string" && keyRaw.includes("|")) {
-        [dateISO, time] = keyRaw.split("|");
-        if (!dateISO) dateISO = null;
-        if (!time) time = null;
+      // Column 18 is the current layout (17 = Mud Type); column 17 is where _key lived before
+      // the Mud Type column existed; falling back further to the visible Date/Time cells
+      // covers logs built before _key existed at all.
+      const key18 = cellAt(rheo, r, 18);
+      const key17 = cellAt(rheo, r, 17);
+      let dateISO = null, time = null, mudType = null;
+      if (typeof key18 === "string" && key18.includes("|")) {
+        mudType = key17 || null;
+        [dateISO, time] = key18.split("|");
+      } else if (typeof key17 === "string" && key17.includes("|")) {
+        [dateISO, time] = key17.split("|");
       } else {
         const dateVal = cellAt(rheo, r, 2);
         if (dateVal instanceof Date) dateISO = dateVal.toISOString().slice(0, 10);
         time = cellAt(rheo, r, 3);
       }
+      if (!dateISO) dateISO = null;
+      if (!time) time = null;
       let dateObj = null;
       if (dateISO) {
         const [y, mo, da] = dateISO.split("-").map((x) => parseInt(x, 10));
@@ -774,7 +821,7 @@
       }
 
       rows.push({
-        dateObj, dateISO, time,
+        dateObj, dateISO, time, mudType,
         mw: cellAt(rheo, r, 4),
         r600: cellAt(rheo, r, 5), r300: cellAt(rheo, r, 6), r200: cellAt(rheo, r, 7),
         r100: cellAt(rheo, r, 8), r6: cellAt(rheo, r, 9), r3: cellAt(rheo, r, 10),
@@ -785,7 +832,7 @@
       });
       r++;
     }
-    return { well, rig, rows };
+    return { well, rig, company, engineerName, engineerContact, rows };
   }
 
   // A tight auto-scaled y-axis makes a near-constant pH series look like a flat,
@@ -915,9 +962,28 @@
     return { top: side, left: side, right: side, bottom: side };
   }
 
-  async function buildWorkbook(well, rig, rows) {
+  function summarizeMudType(rows) {
+    const types = [...new Set(rows.map((r) => (r.mudType || "").trim()).filter(Boolean))];
+    if (types.length === 0) return null;
+    if (types.length === 1) return types[0];
+    return `Mixed (${types.join(", ")})`;
+  }
+  function summarizeMudWeight(rows) {
+    const vals = rows.map((r) => r.mw).filter((v) => v != null && !Number.isNaN(v));
+    if (!vals.length) return null;
+    const lo = Math.min(...vals), hi = Math.max(...vals);
+    return lo === hi ? `${lo.toFixed(1)} pcf` : `${lo.toFixed(1)} – ${hi.toFixed(1)} pcf`;
+  }
+
+  async function buildWorkbook(well, rig, rows, meta) {
+    meta = meta || {};
+    const company = meta.company || "";
+    const engineerName = meta.engineerName || "";
+    const engineerContact = meta.engineerContact || "";
+    const mudTypeSummary = summarizeMudType(rows) || "Water-Based Mud (WBM)";
+
     const wb = new ExcelJS.Workbook();
-    const authorLine = `${MUD_ENGINEER_NAME} (${MUD_ENGINEER_EMAIL})`;
+    const authorLine = engineerName ? `${engineerName}${engineerContact ? " (" + engineerContact + ")" : ""}` : "Rheology & Chemistry Log Tool";
     wb.creator = authorLine;
     wb.lastModifiedBy = authorLine;
     wb.created = new Date();
@@ -929,20 +995,20 @@
 
     ws.mergeCells("A1:D2");
     const titleCell = ws.getCell("A1");
-    titleCell.value = "BAKER HUGHES";
+    titleCell.value = company ? company.toUpperCase() : "RHEOLOGY & CHEMISTRY LOG";
     titleCell.font = { name: "Arial", size: 22, bold: true, color: { argb: WHITE } };
     titleCell.alignment = { horizontal: "left", vertical: "middle", indent: 1 };
     for (let r = 1; r <= 2; r++) for (let c = 1; c <= 4; c++) ws.getCell(r, c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: BH_DARK_GREEN } };
 
-    ws.mergeCells("E1:P2");
+    ws.mergeCells("E1:Q2");
     const subCell = ws.getCell("E1");
     subCell.value = "DRILLING FLUIDS RHEOLOGY LOG  —  WATER-BASED MUD (WBM) MILLING FLUID";
     subCell.font = { name: "Arial", size: 13, bold: true, color: { argb: WHITE } };
     subCell.alignment = { horizontal: "center", vertical: "middle" };
-    for (let r = 1; r <= 2; r++) for (let c = 5; c <= 16; c++) ws.getCell(r, c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: BH_GREEN } };
+    for (let r = 1; r <= 2; r++) for (let c = 5; c <= 17; c++) ws.getCell(r, c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: BH_GREEN } };
     ws.getRow(1).height = 20; ws.getRow(2).height = 20;
 
-    const infoLabels = [["A3","Well:"],["C3",well],["E3","Rig:"],["G3",rig],["I3","Fluid Type:"],["K3","WBM - Milling Fluid"],["N3","Test Temp:"],["O3","150 °F"]];
+    const infoLabels = [["A3","Well:"],["C3",well],["E3","Rig:"],["G3",rig],["I3","Fluid Type:"],["K3",mudTypeSummary],["N3","Test Temp:"],["O3","150 °F"]];
     infoLabels.forEach(([addr, text]) => {
       const cell = ws.getCell(addr);
       cell.value = text;
@@ -958,7 +1024,7 @@
     });
     ws.getRow(3).height = 16;
 
-    const engLabels = [["A4","Mud Engineer:"],["C4",MUD_ENGINEER_NAME],["F4","Email:"],["G4",MUD_ENGINEER_EMAIL]];
+    const engLabels = [["A4","Mud Engineer:"],["C4",engineerName || "—"],["F4","Contact:"],["G4",engineerContact || "—"]];
     engLabels.forEach(([addr, text]) => {
       const cell = ws.getCell(addr);
       cell.value = text;
@@ -968,27 +1034,30 @@
         cell.font = { name: "Arial", size: 10, bold: true, color: { argb: INPUT_BLUE } };
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF9E0" } };
       }
+      // Engineer name/contact stay editable in the protected workbook too — this is
+      // meant to be filled in or corrected by whichever mud engineer is using it.
+      if (addr === "C4" || addr === "G4") cell.protection = { locked: false };
     });
     ws.mergeCells("G4:K4");
     ws.getRow(4).height = 16;
 
-    ws.mergeCells("A5:P5");
+    ws.mergeCells("A5:Q5");
     const legend = ws.getCell("A5");
     legend.value = "Legend:  Blue text = enter readings here (Mud Weight, dial readings, Funnel Viscosity, Gels, Chemistry values).   Black text = calculated automatically — do not overtype.   Rows imported from daily mud reports are marked in Remarks.";
     legend.font = { name: "Arial", size: 9, italic: true, color: { argb: BH_BLACK } };
     ws.getRow(5).height = 14;
 
-    const headers = ["Test\nNo.","Date","Time","Mud Weight\n(pcf)","600 rpm","300 rpm","200 rpm","100 rpm","6 rpm","3 rpm","PV\n(cP)","YP\n(lb/100ft²)","Funnel Visc.\n(sec)","Gel 10-sec\n(lb/100ft²)","Gel 10-min\n(lb/100ft²)","Remarks"];
+    const headers = ["Test\nNo.","Date","Time","Mud Weight\n(pcf)","600 rpm","300 rpm","200 rpm","100 rpm","6 rpm","3 rpm","PV\n(cP)","YP\n(lb/100ft²)","Funnel Visc.\n(sec)","Gel 10-sec\n(lb/100ft²)","Gel 10-min\n(lb/100ft²)","Remarks","Mud Type"];
     const HEADER_ROW = 7;
     headers.forEach((h, i) => { const c = ws.getCell(HEADER_ROW, i + 1); c.value = h; styleHeaderCell(c, BH_DARK_GREEN); });
     ws.getRow(HEADER_ROW).height = 30;
 
-    const colWidths = [6,11,8,11,9,9,9,9,7,7,8,11,8,11,11,34];
+    const colWidths = [6,11,8,11,9,9,9,9,7,7,8,11,8,11,11,34,10];
     colWidths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
     // Hidden helper column: an exact text key ("YYYY-MM-DD|HH:MM") this tool uses on re-import
     // to tell which samples are already logged. Not meant to be read or edited by hand.
-    ws.getColumn(17).hidden = true;
-    ws.getCell(HEADER_ROW, 17).value = "_key";
+    ws.getColumn(18).hidden = true;
+    ws.getCell(HEADER_ROW, 18).value = "_key";
 
     const FIRST_DATA_ROW = HEADER_ROW + 1;
     const LAST_DATA_ROW = FIRST_DATA_ROW + nRows - 1;
@@ -1028,13 +1097,14 @@
       ws.getCell(r, 14).value = data.gel10s;
       ws.getCell(r, 15).value = data.gel10m;
       ws.getCell(r, 16).value = data.remarks;
-      ws.getCell(r, 17).value = `${data.dateISO || ""}|${data.time || ""}`;
+      ws.getCell(r, 17).value = data.mudType || null;
+      ws.getCell(r, 18).value = `${data.dateISO || ""}|${data.time || ""}`;
 
-      for (let col = 1; col <= 16; col++) {
+      for (let col = 1; col <= 17; col++) {
         const cell = ws.getCell(r, col);
         cell.border = thinBorder();
         if (![1, 11, 12].includes(col)) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: bandFill } };
-        if ([2,3,4,5,6,7,8,9,10,13,14,15,16].includes(col)) {
+        if ([2,3,4,5,6,7,8,9,10,13,14,15,16,17].includes(col)) {
           cell.font = { name: "Arial", size: 10, color: { argb: INPUT_BLUE } };
           cell.protection = { locked: false }; // editable input cell
         }
@@ -1095,7 +1165,7 @@
 
     ws2.mergeCells("A1:D2");
     const t2 = ws2.getCell("A1");
-    t2.value = "BAKER HUGHES";
+    t2.value = company ? company.toUpperCase() : "RHEOLOGY & CHEMISTRY LOG";
     t2.font = { name: "Arial", size: 22, bold: true, color: { argb: WHITE } };
     t2.alignment = { horizontal: "left", vertical: "middle", indent: 1 };
     for (let r = 1; r <= 2; r++) for (let c = 1; c <= 4; c++) ws2.getCell(r, c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: BH_DARK_GREEN } };
@@ -1108,7 +1178,7 @@
     for (let r = 1; r <= 2; r++) for (let c = 5; c <= 10; c++) ws2.getCell(r, c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: BH_GREEN } };
     ws2.getRow(1).height = 20; ws2.getRow(2).height = 20;
 
-    const info2 = [["A3","Well:"],["C3",well],["E3","Rig:"],["G3",rig],["I3","Fluid Type:"],["J3","WBM - Milling Fluid"]];
+    const info2 = [["A3","Well:"],["C3",well],["E3","Rig:"],["G3",rig],["I3","Fluid Type:"],["J3",mudTypeSummary]];
     info2.forEach(([addr, text]) => {
       const cell = ws2.getCell(addr);
       cell.value = text;
@@ -1122,7 +1192,7 @@
     });
     ws2.getRow(3).height = 16;
 
-    const eng2 = [["A4","Mud Engineer:"],["C4",MUD_ENGINEER_NAME],["F4","Email:"],["G4",MUD_ENGINEER_EMAIL]];
+    const eng2 = [["A4","Mud Engineer:"],["C4",engineerName || "—"],["F4","Contact:"],["G4",engineerContact || "—"]];
     eng2.forEach(([addr, text]) => {
       const cell = ws2.getCell(addr);
       cell.value = text;
@@ -1132,6 +1202,7 @@
         cell.font = { name: "Arial", size: 10, bold: true, color: { argb: INPUT_BLUE } };
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF9E0" } };
       }
+      if (addr === "C4" || addr === "G4") cell.protection = { locked: false };
     });
     ws2.mergeCells("G4:J4");
     ws2.getRow(4).height = 16;
@@ -1230,7 +1301,14 @@
   // ---------------------------------------------------------------------
   // PDF report of just the charts, laid out for printing/sharing
   // ---------------------------------------------------------------------
-  async function buildReportPDF(well, rig, rows) {
+  async function buildReportPDF(well, rig, rows, meta) {
+    meta = meta || {};
+    const company = meta.company || "";
+    const engineerName = meta.engineerName || "";
+    const engineerContact = meta.engineerContact || "";
+    const mudTypeSummary = summarizeMudType(rows) || "n/a";
+    const mwSummary = summarizeMudWeight(rows) || "n/a";
+
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
     const pageW = doc.internal.pageSize.getWidth();
@@ -1246,8 +1324,8 @@
     doc.rect(0, 0, pageW, 48, "F");
     doc.setTextColor(255, 255, 255);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(26);
-    doc.text("BAKER HUGHES", 15, 22);
+    doc.setFontSize(company ? 22 : 18);
+    doc.text(company ? company.toUpperCase() : "RHEOLOGY & CHEMISTRY REPORT", 15, 22);
     doc.setFontSize(12);
     doc.setFont("helvetica", "normal");
     doc.text("Drilling Fluids Rheology & Chemistry Report", 15, 32);
@@ -1268,11 +1346,13 @@
     };
     field("Well:", well);
     field("Rig:", rig);
-    field("Fluid Type:", "WBM - Milling Fluid");
+    field("Mud Type:", mudTypeSummary);
+    field("Mud Weight:", mwSummary);
     field("Test Temp:", "150 °F");
     y += 3;
-    field("Mud Engineer:", MUD_ENGINEER_NAME);
-    field("Email:", MUD_ENGINEER_EMAIL);
+    if (company) field("Company:", company);
+    field("Mud Engineer:", engineerName || "—");
+    field("Contact:", engineerContact || "—");
     y += 3;
     field("Date range:", dateRange);
     field("Total samples:", String(rows.length));
@@ -1294,14 +1374,15 @@
       doc.setTextColor(255, 255, 255);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(11);
-      doc.text("BAKER HUGHES", 10, 10.5);
+      doc.text(company ? company.toUpperCase() : "RHEOLOGY & CHEMISTRY LOG", 10, 10.5);
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9);
       doc.text(`Well ${well}  ·  Rig ${rig}`, pageW - 10, 10.5, { align: "right" });
 
       doc.setFontSize(8);
       doc.setTextColor(140, 140, 140);
-      doc.text(`${MUD_ENGINEER_NAME}  ·  ${MUD_ENGINEER_EMAIL}`, 15, pageH - 10);
+      const footerLine = [engineerName, engineerContact].filter(Boolean).join("  ·  ");
+      if (footerLine) doc.text(footerLine, 15, pageH - 10);
       doc.text(`Page ${doc.internal.getNumberOfPages()}`, pageW - 15, pageH - 10, { align: "right" });
       doc.setTextColor(...blk);
     }
@@ -1309,12 +1390,12 @@
     // -------- Data tables first (full numeric log, so the report stands on its own) --------
     const fmtNum = (v, dp) => (v == null ? "" : (dp != null ? Number(v).toFixed(dp) : String(v)));
 
-    const rheoHead = ["#", "Date", "Time", "MW\n(pcf)", "600", "300", "200", "100", "6", "3", "PV\n(cP)", "YP\n(lb/100ft^2)", "FV\n(sec)", "Gel\n10-s", "Gel\n10-m"];
+    const rheoHead = ["#", "Date", "Time", "Mud\nType", "MW\n(pcf)", "600", "300", "200", "100", "6", "3", "PV\n(cP)", "YP\n(lb/100ft^2)", "FV\n(sec)", "Gel\n10-s", "Gel\n10-m"];
     const rheoBody = rows.map((d, i) => {
       const pv = d.r600 != null && d.r300 != null ? d.r600 - d.r300 : null;
       const yp = d.r600 != null && d.r300 != null ? d.r300 - pv : null;
       return [
-        i + 1, d.dateISO || "", d.time || "",
+        i + 1, d.dateISO || "", d.time || "", d.mudType || "",
         fmtNum(d.mw, 1), fmtNum(d.r600), fmtNum(d.r300), fmtNum(d.r200), fmtNum(d.r100), fmtNum(d.r6), fmtNum(d.r3),
         fmtNum(pv, 1), fmtNum(yp, 1), fmtNum(d.fv), fmtNum(d.gel10s), fmtNum(d.gel10m),
       ];
@@ -1454,12 +1535,16 @@
     try {
       let existingRows = [];
       let existingWell = null, existingRig = null;
+      let existingCompany = null, existingEngineerName = null, existingEngineerContact = null;
       if (existingFile) {
         try {
           const ex = await parseExistingLog(existingFile);
           existingRows = ex.rows;
           existingWell = ex.well;
           existingRig = ex.rig;
+          existingCompany = ex.company;
+          existingEngineerName = ex.engineerName;
+          existingEngineerContact = ex.engineerContact;
           log(`✓ Existing log "${existingFile.name}": ${existingRows.length} row(s) already logged (well ${existingWell || "?"}, rig ${existingRig || "?"})`, "ok");
         } catch (e) {
           log(`✗ Existing log "${existingFile.name}": ${e.message}`, "err");
@@ -1489,7 +1574,7 @@
           well = "UNKNOWN";
         }
       }
-      const rig = rigNameEl.value.trim() || existingRig || "T-570";
+      const rig = rigNameEl.value.trim() || existingRig || "UNKNOWN";
 
       const newRows = [];
       for (const rep of reports) {
@@ -1498,6 +1583,7 @@
             dateObj: rep.date || null,
             dateISO: dateToISO(rep.date),
             time: timeStrToHHMM(s.timeRaw),
+            mudType: s.mudType || null,
             mw: s.mw, r600: s.r600, r300: s.r300, r200: s.r200, r100: s.r100, r6: s.r6, r3: s.r3,
             fv: s.fv,
             gel10s: s.gel10s, gel10m: s.gel10m,
@@ -1540,8 +1626,14 @@
         return;
       }
 
+      const meta = {
+        company: companyNameEl.value.trim() || existingCompany || "",
+        engineerName: engineerNameEl.value.trim() || existingEngineerName || "",
+        engineerContact: engineerContactEl.value.trim() || existingEngineerContact || "",
+      };
+
       log(`Building workbook for well ${well} / rig ${rig} — ${rows.length} total sample row(s) (${existingRows.length} carried over, ${mergedNew.length} new)…`);
-      const wb = await buildWorkbook(well, rig, rows);
+      const wb = await buildWorkbook(well, rig, rows, meta);
       const baseName = `rheology_chemistry_${well}_${rig.replace(/\s+/g, "")}`;
 
       // Unlocked version first — same workbook, no protection applied yet.
@@ -1578,7 +1670,7 @@
       html += "</table>";
       previewWrap.innerHTML = html;
 
-      lastBuild = { well, rig, rows };
+      lastBuild = { well, rig, rows, meta };
       pdfWrap.style.display = "block";
       pdfDownloadWrap.style.display = "none";
 
@@ -1597,7 +1689,7 @@
     pdfBtn.disabled = true;
     pdfBtn.textContent = "Building report…";
     try {
-      const blob = await buildReportPDF(lastBuild.well, lastBuild.rig, lastBuild.rows);
+      const blob = await buildReportPDF(lastBuild.well, lastBuild.rig, lastBuild.rows, lastBuild.meta);
       const url = URL.createObjectURL(blob);
       const outName = `rheology_chemistry_report_${lastBuild.well}_${lastBuild.rig.replace(/\s+/g, "")}.pdf`;
       pdfDownloadLink.href = url;
