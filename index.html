@@ -336,7 +336,7 @@
         <thead>
           <tr>
             <th>Date</th><th>Time</th><th>Mud<br>Type</th><th>MW<br>(pcf)</th><th>600</th><th>300</th><th>200</th><th>100</th><th>6</th><th>3</th>
-            <th>Funnel<br>Visc.</th><th>Gel<br>10-s</th><th>Gel<br>10-m</th><th>Chlorides<br>(mg/L)</th><th>Calcium<br>(mg/L)</th><th>pH</th><th>Remarks</th><th></th>
+            <th>Funnel<br>Visc.</th><th>Gel<br>10-s</th><th>Gel<br>10-m</th><th>Chlorides<br>(mg/L)</th><th>Calcium<br>(mg/L)</th><th>pH</th><th>MBT<br>(lb/bbl)</th><th>Remarks</th><th></th>
           </tr>
         </thead>
         <tbody id="manualTbody"></tbody>
@@ -598,7 +598,7 @@
   // ---------------------------------------------------------------------
   // Manual entry rows (hand-typed samples, merged in alongside imported ones)
   // ---------------------------------------------------------------------
-  const MANUAL_NUM_FIELDS = ["mw","r600","r300","r200","r100","r6","r3","fv","gel10s","gel10m","chlorides","calcium","ph"];
+  const MANUAL_NUM_FIELDS = ["mw","r600","r300","r200","r100","r6","r3","fv","gel10s","gel10m","chlorides","calcium","ph","mbt"];
 
   function addManualRow() {
     const tr = document.createElement("tr");
@@ -692,7 +692,7 @@
         mudType: mudType || null,
         mw: vals.mw, r600: vals.r600, r300: vals.r300, r200: vals.r200, r100: vals.r100, r6: vals.r6, r3: vals.r3,
         fv: vals.fv, gel10s: vals.gel10s, gel10m: vals.gel10m,
-        chlorides: vals.chlorides, calcium: vals.calcium, ph: vals.ph,
+        chlorides: vals.chlorides, calcium: vals.calcium, ph: vals.ph, mbt: vals.mbt,
         remarks: remarks || "Manual entry",
       });
     });
@@ -828,7 +828,7 @@
         fv: cellAt(rheo, r, 13),
         gel10s: cellAt(rheo, r, 14), gel10m: cellAt(rheo, r, 15),
         remarks: cellAt(rheo, r, 16),
-        chlorides: cellAt(chem, r, 4), calcium: cellAt(chem, r, 5), ph: cellAt(chem, r, 6),
+        chlorides: cellAt(chem, r, 4), calcium: cellAt(chem, r, 5), ph: cellAt(chem, r, 6), mbt: cellAt(chem, r, 7),
       });
       r++;
     }
@@ -1213,12 +1213,12 @@
     legend2.font = { name: "Arial", size: 9, italic: true, color: { argb: BH_BLACK } };
     ws2.getRow(5).height = 14;
 
-    const headers2 = ["Test\nNo.","Date","Time","Chlorides\n(mg/L, Cl⁻)","Calcium\n(mg/L, Ca²⁺)","pH","Remarks"];
+    const headers2 = ["Test\nNo.","Date","Time","Chlorides\n(mg/L, Cl⁻)","Calcium\n(mg/L, Ca²⁺)","pH","MBT\n(lb/bbl)","Remarks"];
     const HEADER_ROW2 = 7;
     headers2.forEach((h, i) => { const c = ws2.getCell(HEADER_ROW2, i + 1); c.value = h; styleHeaderCell(c, BH_DARK_GREEN); });
     ws2.getRow(HEADER_ROW2).height = 28;
 
-    const colWidths2 = [6,11,8,13,13,8,34];
+    const colWidths2 = [6,11,8,13,13,8,10,34];
     colWidths2.forEach((w, i) => { ws2.getColumn(i + 1).width = w; });
 
     const FIRST_DATA_ROW2 = HEADER_ROW2 + 1;
@@ -1243,14 +1243,16 @@
       ws2.getCell(r, 5).numFmt = "#,##0";
       ws2.getCell(r, 6).value = data.ph;
       ws2.getCell(r, 6).numFmt = "0.0";
-      ws2.getCell(r, 7).value = data.remarks;
+      ws2.getCell(r, 7).value = data.mbt;
+      ws2.getCell(r, 7).numFmt = "0.0";
+      ws2.getCell(r, 8).value = data.remarks;
 
-      for (let col = 1; col <= 7; col++) {
+      for (let col = 1; col <= 8; col++) {
         const cell = ws2.getCell(r, col);
         cell.border = thinBorder();
-        cell.alignment = col !== 7 ? { horizontal: "center", vertical: "middle" } : { horizontal: "left", vertical: "middle" };
+        cell.alignment = col !== 8 ? { horizontal: "center", vertical: "middle" } : { horizontal: "left", vertical: "middle" };
         if (col !== 1) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: bandFill } };
-        if ([2,3,4,5,6,7].includes(col)) {
+        if ([2,3,4,5,6,7,8].includes(col)) {
           cell.font = { name: "Arial", size: 10, color: { argb: INPUT_BLUE } };
           cell.protection = { locked: false }; // editable input cell
         }
@@ -1425,12 +1427,13 @@
       didDrawPage: () => drawPageChrome(),
     });
 
-    const chemHead = ["#", "Date", "Time", "Chlorides\n(mg/L)", "Calcium\n(mg/L)", "pH"];
+    const chemHead = ["#", "Date", "Time", "Chlorides\n(mg/L)", "Calcium\n(mg/L)", "pH", "MBT\n(lb/bbl)"];
     const chemBody = rows.map((d, i) => [
       i + 1, d.dateISO || "", d.time || "",
       d.chlorides == null ? "" : Number(d.chlorides).toLocaleString(),
       d.calcium == null ? "" : Number(d.calcium).toLocaleString(),
       d.ph == null ? "" : Number(d.ph).toFixed(1),
+      d.mbt == null ? "" : Number(d.mbt).toFixed(1),
     ]);
 
     doc.addPage();
@@ -1587,7 +1590,7 @@
             mw: s.mw, r600: s.r600, r300: s.r300, r200: s.r200, r100: s.r100, r6: s.r6, r3: s.r3,
             fv: s.fv,
             gel10s: s.gel10s, gel10m: s.gel10m,
-            chlorides: s.chlorides, calcium: s.calcium, ph: s.ph,
+            chlorides: s.chlorides, calcium: s.calcium, ph: s.ph, mbt: s.mbt != null ? s.mbt : null,
             remarks: `${s.mudType || ""} - ${s.label} (${rep.fname})`,
           });
         }
@@ -1661,11 +1664,11 @@
       lastXlsxName = outName;
 
       // quick on-screen preview of the combined rows
-      let html = '<table class="preview"><tr><th>#</th><th>Date</th><th>Time</th><th>MW (pcf)</th><th>600</th><th>300</th><th>200</th><th>100</th><th>6</th><th>3</th><th>PV</th><th>YP</th><th>Gel10s</th><th>Gel10m</th><th>Cl (mg/L)</th><th>Ca (mg/L)</th><th>pH</th></tr>';
+      let html = '<table class="preview"><tr><th>#</th><th>Date</th><th>Time</th><th>MW (pcf)</th><th>600</th><th>300</th><th>200</th><th>100</th><th>6</th><th>3</th><th>PV</th><th>YP</th><th>Gel10s</th><th>Gel10m</th><th>Cl (mg/L)</th><th>Ca (mg/L)</th><th>pH</th><th>MBT (lb/bbl)</th></tr>';
       rows.forEach((d, i) => {
         const pv = (d.r600 != null && d.r300 != null) ? d.r600 - d.r300 : "";
         const yp = (d.r600 != null && d.r300 != null) ? d.r300 - pv : "";
-        html += `<tr><td>${i+1}</td><td>${d.dateISO||""}</td><td>${d.time}</td><td>${d.mw??""}</td><td>${d.r600??""}</td><td>${d.r300??""}</td><td>${d.r200??""}</td><td>${d.r100??""}</td><td>${d.r6??""}</td><td>${d.r3??""}</td><td>${pv}</td><td>${yp}</td><td>${d.gel10s??""}</td><td>${d.gel10m??""}</td><td>${d.chlorides??""}</td><td>${d.calcium??""}</td><td>${d.ph??""}</td></tr>`;
+        html += `<tr><td>${i+1}</td><td>${d.dateISO||""}</td><td>${d.time}</td><td>${d.mw??""}</td><td>${d.r600??""}</td><td>${d.r300??""}</td><td>${d.r200??""}</td><td>${d.r100??""}</td><td>${d.r6??""}</td><td>${d.r3??""}</td><td>${pv}</td><td>${yp}</td><td>${d.gel10s??""}</td><td>${d.gel10m??""}</td><td>${d.chlorides??""}</td><td>${d.calcium??""}</td><td>${d.ph??""}</td><td>${d.mbt??""}</td></tr>`;
       });
       html += "</table>";
       previewWrap.innerHTML = html;
